@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 
 import type { PublicUser, Role } from "@/lib/auth/types";
-import { pool } from "@/lib/server/db";
+import { ensureDatabaseSchema, pool } from "@/lib/server/db";
 import { StoreError } from "@/lib/server/errors";
 import { hashPassword, verifyPassword } from "@/lib/server/passwords";
 
@@ -53,6 +53,7 @@ function mapDatabaseError(error: unknown): never {
 const publicColumns = "id, name, email, role, created_at";
 
 export async function listUsers() {
+  await ensureDatabaseSchema();
   try {
     const result = await pool.query<UserRow>(
       `SELECT ${publicColumns} FROM users ORDER BY created_at ASC`,
@@ -64,6 +65,7 @@ export async function listUsers() {
 }
 
 export async function findUserById(id: string) {
+  await ensureDatabaseSchema();
   try {
     const result = await pool.query<UserRow>(`SELECT ${publicColumns} FROM users WHERE id = $1`, [id]);
     const row = result.rows[0];
@@ -74,6 +76,7 @@ export async function findUserById(id: string) {
 }
 
 export async function authenticateUser(email: string, password: string) {
+  await ensureDatabaseSchema();
   try {
     const result = await pool.query<UserRow>(
       `SELECT ${publicColumns}, password_hash, password_salt FROM users WHERE email = $1`,
@@ -88,16 +91,17 @@ export async function authenticateUser(email: string, password: string) {
   }
 }
 
-export async function registerFirstAdmin(input: { name: string; email: string; password: string }) {
+export async function registerUser(input: { name: string; email: string; password: string; role?: Role }) {
+  await ensureDatabaseSchema();
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
     await client.query("LOCK TABLE users IN EXCLUSIVE MODE");
     const count = await client.query<{ count: number }>("SELECT count(*)::int AS count FROM users");
-    if ((count.rows[0]?.count ?? 0) > 0) {
-      throw new StoreError("An administrator already exists. Ask an admin to create your account.", 403);
-    }
-    const user = await insertUser(client, { ...input, role: "admin" });
+    const isFirstUser = (count.rows[0]?.count ?? 0) === 0;
+    // The first registered user becomes the administrator; subsequent users are media managers by default.
+    const role: Role = isFirstUser ? "admin" : (input.role ?? "media");
+    const user = await insertUser(client, { ...input, role });
     await client.query("COMMIT");
     return user;
   } catch (error) {
@@ -107,6 +111,8 @@ export async function registerFirstAdmin(input: { name: string; email: string; p
     client.release();
   }
 }
+
+export const registerFirstAdmin = registerUser;
 
 export async function createStaffUser(input: { name: string; email: string; password: string; role: Role }) {
   try {
@@ -162,6 +168,30 @@ export async function updateUserRole(actorId: string, userId: string, role: Role
     mapDatabaseError(error);
   } finally {
     client.release();
+  }
+}
+
+export async function changePassword(userId: string, currentPassword: string, newPassword: string) {
+  try {
+    const result = await pool.query<UserRow>(
+      `SELECT id, password_hash, password_salt FROM users WHERE id = $1`,
+      [userId],
+    );
+    const row = result.rows[0];
+    if (!row?.password_hash || !row.password_salt) {
+      throw new StoreError("User not found.", 404);
+    }
+    const matches = await verifyPassword(currentPassword, row.password_salt, row.password_hash);
+    if (!matches) {
+      throw new StoreError("Current password is incorrect.", 400);
+    }
+    const password = await hashPassword(newPassword);
+    await pool.query(
+      `UPDATE users SET password_hash = $1, password_salt = $2 WHERE id = $3`,
+      [password.hash, password.salt, userId],
+    );
+  } catch (error) {
+    mapDatabaseError(error);
   }
 }
 

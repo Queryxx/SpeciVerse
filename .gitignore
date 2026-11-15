@@ -1,5 +1,5 @@
 # Logs
-logs
+/logs
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -36,3 +36,9 @@ public/uploads/species/*
 *.njsproj
 *.sln
 *.sw?
+.vercel
+
+# Local environment files
+.env
+.env.*
+!.env.example

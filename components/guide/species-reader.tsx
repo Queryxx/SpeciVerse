@@ -1,20 +1,15 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { ArrowLeft, ArrowRight, BookOpen } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import CardSwap, { type CardSwapHandle } from "@/components/ui/CardSwap";
 import { SpeciesPageContent } from "@/components/guide/species-page";
-import { species, speciesPages, type Species, type SpeciesPage } from "@/data/species";
-
-const plateItems = species.map((item) => ({
-  title: item.name,
-  image: item.image,
-  alt: item.imageAlt,
-}));
+import { speciesPages, type Species, type SpeciesPage } from "@/data/species";
 
 type SpeciesReaderProps = {
+  speciesList: Species[];
   selected: Species;
   activePage: SpeciesPage;
   isTurning: boolean;
@@ -25,6 +20,7 @@ type SpeciesReaderProps = {
 };
 
 export function SpeciesReader({
+  speciesList,
   selected,
   activePage,
   isTurning,
@@ -35,10 +31,24 @@ export function SpeciesReader({
 }: SpeciesReaderProps) {
   const swapRef = useRef<CardSwapHandle>(null);
   const skipSync = useRef(false);
-  const plateNumber = String(species.findIndex((item) => item.id === selected.id) + 1).padStart(3, "0");
+
+  const plateItems = useMemo(
+    () =>
+      speciesList.map((item) => ({
+        title: item.name,
+        image: item.image,
+        alt: item.imageAlt || item.name,
+      })),
+    [speciesList],
+  );
+
+  const currentIndex = speciesList.findIndex((item) => item.id === selected.id);
+  const safeIndex = currentIndex >= 0 ? currentIndex : 0;
+  const plateNumber = String(safeIndex + 1).padStart(3, "0");
+  const totalCount = String(speciesList.length).padStart(2, "0");
 
   function handleSwap(index: number) {
-    const next = species[index];
+    const next = speciesList[index];
     if (!next || next.id === selected.id) return;
     skipSync.current = true;
     onSelect(next);
@@ -49,9 +59,9 @@ export function SpeciesReader({
       skipSync.current = false;
       return;
     }
-    const index = species.findIndex((item) => item.id === selected.id);
+    const index = speciesList.findIndex((item) => item.id === selected.id);
     if (index >= 0) swapRef.current?.show(index);
-  }, [selected.id]);
+  }, [selected.id, speciesList]);
 
   return (
     <section className="reader-section" aria-label="Species reading experience">
@@ -60,7 +70,8 @@ export function SpeciesReader({
           <div className="page-topline">
             <span>THE WILD, OBSERVED</span>
             <span>
-              01 <span className="topline-dash">—</span> 04
+              {String(safeIndex + 1).padStart(2, "0")}{" "}
+              <span className="topline-dash">—</span> {totalCount}
             </span>
           </div>
           <div className="animal-heading">

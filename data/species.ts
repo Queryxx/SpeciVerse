@@ -108,7 +108,15 @@ export const species: [Species, ...Species[]] = [
 export const speciesPages = ["At a glance", "Range & habitat", "Field notes"] as const;
 export type SpeciesPage = (typeof speciesPages)[number];
 
-export const speciesCategories = ["All species", "Mammals", "Insects", "Reptiles"] as const;
+export const speciesCategories = [
+  "All species",
+  "Mammals",
+  "Birds",
+  "Reptiles",
+  "Insects",
+  "Plants",
+  "Other",
+] as const;
 export type SpeciesCategory = (typeof speciesCategories)[number];
 
 export function categorySlug(category: SpeciesCategory) {

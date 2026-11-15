@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 
 import { FieldGuide } from "@/components/guide/field-guide";
+import { getPublicSpecies } from "@/lib/server/species-records";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "SpeciVerse — The Living Species Guide",
@@ -20,5 +23,7 @@ export default async function HomePage({
   searchParams: Promise<{ species?: string }>;
 }) {
   const { species: speciesId } = await searchParams;
-  return <FieldGuide initialSpeciesId={speciesId} />;
+  const speciesList = await getPublicSpecies();
+
+  return <FieldGuide speciesList={speciesList} initialSpeciesId={speciesId} />;
 }

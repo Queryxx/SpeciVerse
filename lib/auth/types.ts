@@ -21,6 +21,7 @@ export type UploadedSpecies = {
   status: (typeof speciesStatuses)[number];
   introduction: string;
   image: string;
+  cloudinaryPublicId?: string;
   createdAt: string;
   createdBy: string;
   createdByName: string;

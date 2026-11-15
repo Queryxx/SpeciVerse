@@ -54,12 +54,6 @@ export function LoginForm({ nextPath }: LoginFormProps) {
       <Button className="w-full" type="submit" disabled={pending}>
         {pending ? "Signing in…" : "Sign in"}
       </Button>
-      <p className="text-center text-sm text-muted-foreground">
-        First time here?{" "}
-        <Link className="text-foreground underline-offset-4 hover:underline" href="/auth/register">
-          Register the administrator
-        </Link>
-      </p>
     </form>
   );
 }

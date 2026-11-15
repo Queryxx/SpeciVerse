@@ -10,12 +10,6 @@ export function SiteHeader() {
           Speci<em>Verse</em>
         </span>
       </a>
-      <span className="header-edition">
-       
-        <a className="staff-link" href="/auth/login">
-          Staff
-        </a>
-      </span>
       <CategoryMenu />
     </header>
   );

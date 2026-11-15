@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { DashboardCharts } from "@/components/admin/dashboard-charts";
 import type { PublicUser, UploadedSpecies } from "@/lib/auth/types";
 
 type DashboardHomeProps = {
@@ -20,13 +21,13 @@ export function DashboardHome({ user, userCount, species }: DashboardHomeProps) 
             : "You are signed in as a media manager. You can upload species. Managing users is limited to administrators."}
         </p>
       </header>
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Link href="/admin/species" className="rounded-md border border-border bg-card p-5 hover:bg-accent">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/admin/species" className="rounded-md border border-border bg-card p-5 hover:bg-accent transition-colors">
           <p className="text-xs tracking-[0.14em] text-muted-foreground">SPECIES RECORDS</p>
           <p className="mt-2 font-serif text-3xl">{species.length}</p>
         </Link>
         {user.role === "admin" ? (
-          <Link href="/admin/users" className="rounded-md border border-border bg-card p-5 hover:bg-accent">
+          <Link href="/admin/users" className="rounded-md border border-border bg-card p-5 hover:bg-accent transition-colors">
             <p className="text-xs tracking-[0.14em] text-muted-foreground">STAFF ACCOUNTS</p>
             <p className="mt-2 font-serif text-3xl">{userCount}</p>
           </Link>
@@ -34,11 +35,32 @@ export function DashboardHome({ user, userCount, species }: DashboardHomeProps) 
           <div className="rounded-md border border-border bg-card p-5">
             <p className="text-xs tracking-[0.14em] text-muted-foreground">USER MANAGEMENT</p>
             <p className="mt-2 text-sm leading-6 text-muted-foreground">
-              Restricted. Ask an administrator if a new staff account is needed.
+              Restricted to administrators.
             </p>
           </div>
         )}
+        {user.role === "admin" ? (
+          <Link href="/admin/logs" className="rounded-md border border-border bg-card p-5 hover:bg-accent transition-colors">
+            <p className="text-xs tracking-[0.14em] text-muted-foreground">AUDIT LOGS</p>
+            <p className="mt-2 font-serif text-base text-moss">View history →</p>
+          </Link>
+        ) : null}
+        <Link href="/admin/account" className="rounded-md border border-border bg-card p-5 hover:bg-accent transition-colors">
+          <p className="text-xs tracking-[0.14em] text-muted-foreground">SECURITY</p>
+          <p className="mt-2 font-serif text-base text-moss">Change password →</p>
+        </Link>
       </div>
+
+      <div className="space-y-4">
+        <div>
+          <h2 className="font-serif text-2xl">Species Analytics & Summary</h2>
+          <p className="text-sm text-muted-foreground">
+            Data insights, conservation monitoring, and staff contribution breakdown
+          </p>
+        </div>
+        <DashboardCharts species={species} />
+      </div>
+
       <div>
         <h2 className="font-serif text-2xl">Recent uploads</h2>
         {species.length === 0 ? (

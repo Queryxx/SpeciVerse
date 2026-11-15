@@ -8,10 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type RegisterFormProps = {
-  registrationOpen: boolean;
+  registrationOpen?: boolean;
+  isFirstUser?: boolean;
 };
 
-export function RegisterForm({ registrationOpen }: RegisterFormProps) {
+export function RegisterForm({ registrationOpen = true, isFirstUser = false }: RegisterFormProps) {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -19,8 +20,7 @@ export function RegisterForm({ registrationOpen }: RegisterFormProps) {
     return (
       <div className="space-y-4">
         <p className="text-sm leading-6 text-muted-foreground">
-          An administrator already exists. New staff accounts are created from the user directory, and only an
-          administrator can open that page.
+          New staff accounts are managed by administrators in the SpeciVerse staff directory.
         </p>
         <Button asChild className="w-full">
           <Link href="/auth/login">Go to login</Link>
@@ -58,16 +58,17 @@ export function RegisterForm({ registrationOpen }: RegisterFormProps) {
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
       <p className="text-sm leading-6 text-muted-foreground">
-        This first account becomes the administrator. After that, the administrator adds media managers and other
-        admins.
+        {isFirstUser
+          ? "This first account becomes the administrator. You will be able to manage species, users, and staff."
+          : "Register your SpeciVerse staff account to manage species records and contribute."}
       </p>
       <div className="space-y-2">
-        <Label htmlFor="name">Name</Label>
-        <Input id="name" name="name" autoComplete="name" required />
+        <Label htmlFor="name">Full Name</Label>
+        <Input id="name" name="name" autoComplete="name" placeholder="Juan Dela Cruz" required />
       </div>
       <div className="space-y-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="email" required />
+        <Label htmlFor="email">Email Address</Label>
+        <Input id="email" name="email" type="email" autoComplete="email" placeholder="user@example.com" required />
       </div>
       <div className="space-y-2">
         <Label htmlFor="password">Password</Label>
@@ -77,12 +78,13 @@ export function RegisterForm({ registrationOpen }: RegisterFormProps) {
           type="password"
           autoComplete="new-password"
           minLength={8}
+          placeholder="At least 8 characters"
           required
         />
       </div>
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
       <Button className="w-full" type="submit" disabled={pending}>
-        {pending ? "Creating account…" : "Create administrator"}
+        {pending ? "Creating account…" : isFirstUser ? "Create administrator" : "Register account"}
       </Button>
       <p className="text-center text-sm text-muted-foreground">
         Already registered?{" "}

@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 
+import { SpeciesDropzone } from "@/components/admin/species/species-dropzone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useRealtime } from "@/hooks/use-realtime";
 import { speciesCategories, speciesStatuses, type UploadedSpecies } from "@/lib/auth/types";
 
 type SpeciesManagerProps = {
@@ -16,6 +18,13 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
   const [species, setSpecies] = useState(initialSpecies);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+
+  useRealtime((event) => {
+    if (event.type === "species_changed") {
+      refresh();
+    }
+  });
 
   async function refresh() {
     const response = await fetch("/api/species");
@@ -29,11 +38,12 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setError("");
     setPending(true);
     const response = await fetch("/api/species", {
       method: "POST",
-      body: new FormData(event.currentTarget),
+      body: new FormData(formElement),
     });
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     setPending(false);
@@ -41,7 +51,8 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
       setError(body?.error ?? "Unable to upload that species.");
       return;
     }
-    event.currentTarget.reset();
+    formElement.reset();
+    setResetKey((k) => k + 1);
     await refresh();
   }
 
@@ -114,8 +125,8 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
           <Textarea id="introduction" name="introduction" required />
         </div>
         <div className="space-y-2 md:col-span-2">
-          <Label htmlFor="image">Portrait</Label>
-          <Input id="image" name="image" type="file" accept="image/jpeg,image/png,image/webp" required />
+          <Label htmlFor="image">Portrait Image</Label>
+          <SpeciesDropzone id="image" name="image" resetSignal={resetKey} />
         </div>
         {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
         <Button type="submit" disabled={pending} className="md:col-span-2 md:w-fit">

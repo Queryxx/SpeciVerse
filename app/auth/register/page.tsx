@@ -8,15 +8,23 @@ export const metadata: Metadata = {
 };
 
 export default async function RegisterPage() {
-  const users = await listUsers();
+  let isFirstUser = true;
+
+  try {
+    const users = await listUsers();
+    isFirstUser = !users || users.length === 0;
+  } catch {
+    // If the database has no users yet or is being initialized
+    isFirstUser = true;
+  }
 
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-xs tracking-[0.16em] text-moss">FIELDNOTES STAFF</p>
+        <p className="text-xs tracking-[0.16em] text-moss">SPECIVERSE STAFF</p>
         <h1 className="mt-2 font-serif text-4xl">Register</h1>
       </header>
-      <RegisterForm registrationOpen={users.length === 0} />
+      <RegisterForm registrationOpen={true} isFirstUser={isFirstUser} />
     </div>
   );
 }

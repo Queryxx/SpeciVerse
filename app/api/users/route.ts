@@ -1,7 +1,9 @@
+import { logActivity } from "@/lib/server/activity-log";
 import { requireApiAdmin } from "@/lib/server/api-auth";
 import { sendStaffPassword } from "@/lib/server/email";
 import { jsonError, toErrorResponse } from "@/lib/server/http";
 import { generatePassword } from "@/lib/server/passwords";
+import { broadcastRealtime } from "@/lib/server/realtime";
 import { createUserSchema } from "@/lib/server/schemas";
 import { createStaffUser, deleteUser, listUsers } from "@/lib/server/users";
 
@@ -36,19 +38,36 @@ export async function POST(request: Request) {
       password,
     });
 
+    const projectUrl = new URL("/", request.url).href;
+    const loginUrl = new URL("/auth/login", request.url).href;
+
     try {
       await sendStaffPassword({
         toEmail: user.email,
         toName: user.name,
         role: user.role,
         password,
-        loginUrl: new URL("/auth/login", request.url).href,
+        loginUrl,
+        projectUrl,
       });
     } catch (error) {
       await deleteUser(admin.id, user.id).catch(() => undefined);
       throw error;
     }
 
+    broadcastRealtime({ type: "users_changed", action: "create" });
+    await logActivity({
+      actorId: admin.id,
+      actorName: admin.name,
+      action: "create_user",
+      targetType: "user",
+      targetId: user.id,
+      targetName: user.name,
+      details: {
+        email: user.email,
+        role: user.role,
+      },
+    });
     return Response.json({ user, emailSent: true }, { status: 201 });
   } catch (error) {
     return toErrorResponse(error);

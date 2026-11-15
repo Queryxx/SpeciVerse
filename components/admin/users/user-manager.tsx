@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useRealtime } from "@/hooks/use-realtime";
 import { roleLabel, roles, type PublicUser, type Role } from "@/lib/auth/types";
 
 type UserManagerProps = {
@@ -19,6 +20,12 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
   const [pending, setPending] = useState(false);
   const [passwordMode, setPasswordMode] = useState<"generate" | "set">("generate");
 
+  useRealtime((event) => {
+    if (event.type === "users_changed") {
+      refresh();
+    }
+  });
+
   async function refresh() {
     const response = await fetch("/api/users");
     const body = (await response.json().catch(() => null)) as { users?: PublicUser[]; error?: string } | null;
@@ -31,10 +38,11 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
 
   async function onCreate(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formElement = event.currentTarget;
     setError("");
     setNotice("");
     setPending(true);
-    const form = new FormData(event.currentTarget);
+    const form = new FormData(formElement);
     const email = String(form.get("email") ?? "");
     const response = await fetch("/api/users", {
       method: "POST",
@@ -53,7 +61,7 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
       setError(body?.error ?? "Unable to add that user.");
       return;
     }
-    event.currentTarget.reset();
+    formElement.reset();
     setPasswordMode("generate");
     setNotice(`The password was sent to ${email}.`);
     await refresh();

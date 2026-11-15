@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Images, LayoutDashboard, Users } from "lucide-react";
+import { GraduationCap, Images, KeyRound, LayoutDashboard, ScrollText, Users } from "lucide-react";
 
 import { SpeciverseMark } from "@/components/brand/speciverse-mark";
 
 import { LogoutButton } from "@/components/admin/logout-button";
+import { useRealtime } from "@/hooks/use-realtime";
 import { roleLabel, type PublicUser } from "@/lib/auth/types";
 import { cn } from "@/lib/utils";
 
@@ -19,10 +20,14 @@ const links = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/species", label: "Species", icon: Images },
   { href: "/admin/users", label: "Users", icon: Users, adminOnly: true },
+  { href: "/admin/contributors", label: "Contributors", icon: GraduationCap, adminOnly: true },
+  { href: "/admin/logs", label: "Logs", icon: ScrollText, adminOnly: true },
+  { href: "/admin/account", label: "Account", icon: KeyRound },
 ];
 
 export function AdminShell({ user, children }: AdminShellProps) {
   const pathname = usePathname();
+  const { isConnected } = useRealtime();
 
   return (
     <div className="min-h-screen bg-background text-foreground md:grid md:grid-cols-[250px_1fr]">
@@ -56,9 +61,26 @@ export function AdminShell({ user, children }: AdminShellProps) {
             })}
         </nav>
         <div className="mt-auto space-y-3">
-          <div>
-            <p className="text-sm font-medium">{user.name}</p>
-            <p className="text-xs text-muted-foreground">{roleLabel(user.role)}</p>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm font-medium">{user.name}</p>
+              <p className="text-xs text-muted-foreground">{roleLabel(user.role)}</p>
+            </div>
+            <span
+              title={isConnected ? "Realtime connected" : "Connecting..."}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                isConnected
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              <span
+                className={`size-1.5 rounded-full ${
+                  isConnected ? "bg-emerald-500 animate-pulse" : "bg-amber-500"
+                }`}
+              />
+              {isConnected ? "Live" : "Offline"}
+            </span>
           </div>
           <LogoutButton />
           <Link href="/" className="block text-xs text-muted-foreground underline-offset-4 hover:underline">

@@ -1143,6 +1143,13 @@
   min-height: 68px;
   border-top: 1px solid var(--color-border);
   border-bottom: 0;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-block: 14px;
+}
+
+.footer-dev-trigger {
+  flex-shrink: 0;
 }
 
 .site-footer > span:nth-child(2) {
@@ -1477,6 +1484,10 @@
   .site-footer {
     width: calc(100% - 36px);
     min-height: 58px;
+    padding-block: 14px;
+    gap: 12px;
+    justify-content: center;
+    text-align: center;
   }
 
   .site-footer > span:nth-child(2) {

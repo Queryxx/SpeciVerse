@@ -7,19 +7,35 @@ import { SpeciesReader } from "@/components/guide/species-reader";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import {
-  species,
+  species as fallbackSpecies,
   type Species,
   type SpeciesCategory,
   type SpeciesPage,
 } from "@/data/species";
 
-export function FieldGuide({ initialSpeciesId }: { initialSpeciesId?: string }) {
-  const initial = species.find((item) => item.id === initialSpeciesId) ?? species[0];
+type FieldGuideProps = {
+  speciesList?: Species[];
+  initialSpeciesId?: string;
+};
+
+export function FieldGuide({ speciesList, initialSpeciesId }: FieldGuideProps) {
+  const activeList = speciesList && speciesList.length > 0 ? speciesList : fallbackSpecies;
+
+  const initial = activeList.find((item) => item.id === initialSpeciesId) ?? activeList[0];
   const [selected, setSelected] = useState<Species>(initial);
   const [activePage, setActivePage] = useState<SpeciesPage>("At a glance");
   const [category, setCategory] = useState<SpeciesCategory>("All species");
   const [searchTerm, setSearchTerm] = useState("");
   const [isTurning, setIsTurning] = useState(false);
+
+  // Update selected if initialSpeciesId or activeList changes
+  useEffect(() => {
+    const match = activeList.find((item) => item.id === initialSpeciesId);
+    if (match) setSelected(match);
+    else if (!activeList.some((item) => item.id === selected.id)) {
+      setSelected(activeList[0]);
+    }
+  }, [initialSpeciesId, activeList, selected.id]);
 
   function turnTo(next: Species, page: SpeciesPage = "At a glance") {
     if (next.id === selected.id && page === activePage) return;
@@ -29,7 +45,7 @@ export function FieldGuide({ initialSpeciesId }: { initialSpeciesId?: string }) 
     window.setTimeout(() => setIsTurning(false), 650);
   }
 
-  const visibleSpecies = species.filter((item) => {
+  const visibleSpecies = activeList.filter((item) => {
     const matchesCategory = category === "All species" || item.category === category;
     const query = searchTerm.trim().toLowerCase();
     const matchesSearch =
@@ -39,14 +55,14 @@ export function FieldGuide({ initialSpeciesId }: { initialSpeciesId?: string }) 
   });
 
   function showPrevious() {
-    const index = species.findIndex((item) => item.id === selected.id);
-    const previous = species[(index - 1 + species.length) % species.length] ?? species[0];
+    const index = activeList.findIndex((item) => item.id === selected.id);
+    const previous = activeList[(index - 1 + activeList.length) % activeList.length] ?? activeList[0];
     turnTo(previous, activePage);
   }
 
   function showNext() {
-    const index = species.findIndex((item) => item.id === selected.id);
-    const next = species[(index + 1) % species.length] ?? species[0];
+    const index = activeList.findIndex((item) => item.id === selected.id);
+    const next = activeList[(index + 1) % activeList.length] ?? activeList[0];
     turnTo(next, activePage);
   }
 
@@ -63,6 +79,7 @@ export function FieldGuide({ initialSpeciesId }: { initialSpeciesId?: string }) 
     <main className="field-guide min-h-screen">
       <SiteHeader />
       <SpeciesReader
+        speciesList={activeList}
         selected={selected}
         activePage={activePage}
         isTurning={isTurning}

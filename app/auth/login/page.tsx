@@ -18,7 +18,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   return (
     <div className="space-y-6">
       <header>
-        <p className="text-xs tracking-[0.16em] text-moss">FIELDNOTES STAFF</p>
+        <p className="text-xs tracking-[0.16em] text-moss">SPECIVERSE STAFF</p>
         <h1 className="mt-2 font-serif text-4xl">Sign in</h1>
       </header>
       <LoginForm nextPath={safeNextPath(nextValue)} />

@@ -4,7 +4,10 @@ import { notFound, redirect } from "next/navigation";
 import { SpeciesIndex } from "@/components/guide/species-index";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { categoryFromSlug, categorySlug, species, speciesCategories } from "@/data/species";
+import { categoryFromSlug, categorySlug, speciesCategories } from "@/data/species";
+import { getPublicSpecies } from "@/lib/server/species-records";
+
+export const dynamic = "force-dynamic";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -33,7 +36,8 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   const category = categoryFromSlug(slug);
   if (!category) notFound();
 
-  const list = species.filter((item) => item.category === category);
+  const allSpecies = await getPublicSpecies();
+  const list = allSpecies.filter((item) => item.category.toLowerCase() === category.toLowerCase());
 
   return (
     <main className="field-guide min-h-screen">

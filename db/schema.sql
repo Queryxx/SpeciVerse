@@ -149,6 +149,24 @@ BEFORE UPDATE OR DELETE ON users
 FOR EACH ROW
 EXECUTE FUNCTION protect_last_admin();
 
+-- ──────────────────────────────────────────────────────────────────
+-- Activity logs – tracks all staff actions for the audit trail
+-- ──────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS activity_logs (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id uuid REFERENCES users (id) ON DELETE SET NULL,
+  actor_name text NOT NULL,
+  action text NOT NULL,
+  target_type text NOT NULL,
+  target_id text,
+  target_name text,
+  details jsonb DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS activity_logs_created_at_idx ON activity_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS activity_logs_actor_id_idx ON activity_logs (actor_id);
+
 COMMENT ON TABLE users IS
   'Staff accounts. Only an administrator may insert, update, or delete rows.';
 
@@ -186,3 +204,20 @@ SELECT
   field_note,
   created_at
 FROM species;
+
+-- Developers (BSIT 4) and Data Contributors (BTLED 3)
+CREATE TABLE IF NOT EXISTS contributors (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL CHECK (char_length(btrim(name)) BETWEEN 2 AND 100),
+  role text NOT NULL CHECK (role IN ('developer', 'contributor')),
+  group_label text NOT NULL DEFAULT 'BTLED 3' CHECK (char_length(btrim(group_label)) BETWEEN 2 AND 50),
+  sub_role text NOT NULL DEFAULT '' CHECK (char_length(sub_role) <= 100),
+  sort_order integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS contributors_role_sort_idx ON contributors (role, sort_order ASC, created_at ASC);
+
+COMMENT ON TABLE contributors IS
+  'Project team credits: developers (BSIT 4) and data contributors (BTLED 3). Managed by administrators.';
+

@@ -1,5 +1,7 @@
+import { logActivity } from "@/lib/server/activity-log";
 import { requireApiUser } from "@/lib/server/api-auth";
 import { jsonError, toErrorResponse } from "@/lib/server/http";
+import { broadcastRealtime } from "@/lib/server/realtime";
 import { speciesTextSchema } from "@/lib/server/schemas";
 import { createSpecies, isSpeciesCategory, isSpeciesStatus, listSpecies } from "@/lib/server/species-records";
 
@@ -49,6 +51,19 @@ export async function POST(request: Request) {
       image,
       createdBy: user.id,
       createdByName: user.name,
+    });
+    broadcastRealtime({ type: "species_changed", action: "create" });
+    await logActivity({
+      actorId: user.id,
+      actorName: user.name,
+      action: "create_species",
+      targetType: "species",
+      targetId: species.id,
+      targetName: species.name,
+      details: {
+        category: species.category,
+        status: species.status,
+      },
     });
     return Response.json({ species }, { status: 201 });
   } catch (error) {
