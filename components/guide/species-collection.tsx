@@ -1,44 +1,67 @@
 "use client";
 
-import { useMemo } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
+import { speciesImage } from "@/lib/species-image";
 import { Button } from "@/components/ui/button";
-import InfiniteMenu from "@/components/ui/InfiniteMenu";
 import { Input } from "@/components/ui/input";
 import { speciesCategories, type Species, type SpeciesCategory } from "@/data/species";
 
+const InfiniteMenu = dynamic(() => import("@/components/ui/InfiniteMenu"), { ssr: false });
+
 type SpeciesCollectionProps = {
   speciesList: Species[];
-  selectedId: string;
-  category: SpeciesCategory;
-  searchTerm: string;
-  onCategoryChange: (category: SpeciesCategory) => void;
-  onSearchChange: (value: string) => void;
   onOpen: (species: Species) => void;
 };
 
-export function SpeciesCollection({
-  speciesList,
-  selectedId,
-  category,
-  searchTerm,
-  onCategoryChange,
-  onSearchChange,
-  onOpen,
-}: SpeciesCollectionProps) {
-  const menuKey = speciesList.map((item) => item.id).join("|");
+export function SpeciesCollection({ speciesList, onOpen }: SpeciesCollectionProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const [category, onCategoryChange] = useState<SpeciesCategory>("All species");
+  const [searchTerm, onSearchChange] = useState("");
+  const query = useDeferredValue(searchTerm.trim().toLowerCase());
+  const visible = useMemo(
+    () =>
+      speciesList.filter(
+        (item) =>
+          (category === "All species" || item.category === category) &&
+          (!query ||
+            [item.name, item.scientific, item.region, item.category]
+              .join(" ")
+              .toLowerCase()
+              .includes(query)),
+      ),
+    [speciesList, category, query],
+  );
   const menuItems = useMemo(
     () =>
-      speciesList.map((item) => ({
-        image: item.image,
-        link: `/?species=${item.id}`,
+      visible.map((item) => ({
+        image: speciesImage(item.image, 640),
         title: item.name,
         description: item.scientific,
       })),
-    [menuKey],
+    [visible],
   );
+
+  useEffect(() => {
+    if (showMenu) return;
+    const node = stageRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShowMenu(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "280px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [showMenu, menuItems.length]);
 
   return (
     <section className="collection-section" id="collection" aria-labelledby="collection-title">
@@ -76,7 +99,7 @@ export function SpeciesCollection({
         </div>
         <div className="collection-actions">
           <span className="species-count">
-            {speciesList.length} <span>SPECIES IN VIEW</span>
+            {visible.length} <span>SPECIES IN VIEW</span>
           </span>
           <Link href="/species" className="see-all-button">
             See all
@@ -87,29 +110,33 @@ export function SpeciesCollection({
       {menuItems.length === 0 ? (
         <p className="empty-result">No species found. Try another name or region.</p>
       ) : (
-        <div className="infinite-stage">
-          <InfiniteMenu
-            items={menuItems}
-            count={160}
-            tileSize={0.63}
-            roundness={0.2}
-            zoom={1.65}
-            pullBack={1}
-            stretch={0.6}
-            inertia={0.6}
-            autoplay={3}
-            grayscale
-            dim={0.5}
-            intro
-            showInfo
-            theme="dark"
-            accentColor="#ffffff"
-            backgroundColor="#14261e"
-            onItemClick={(item) => {
-              const match = speciesList.find((entry) => entry.name === item.title);
-              if (match && match.id !== selectedId) onOpen(match);
-            }}
-          />
+        <div className="infinite-stage" ref={stageRef}>
+          {showMenu ? (
+            <InfiniteMenu
+              items={menuItems}
+              count={Math.min(160, Math.max(48, visible.length * 3))}
+              tileSize={0.63}
+              roundness={0.2}
+              zoom={1.38}
+              pullBack={1}
+              stretch={0.25}
+              inertia={0.6}
+              autoplay={0}
+              grayscale={false}
+              dim={0.5}
+              intro
+              showInfo
+              theme="dark"
+              accentColor="#ffffff"
+              backgroundColor="#14261e"
+              onItemClick={(_, index) => {
+                const match = visible[index];
+                if (match) onOpen(match);
+              }}
+            />
+          ) : (
+            <p className="book-loading">Loading portraits…</p>
+          )}
         </div>
       )}
     </section>

@@ -25,9 +25,7 @@ export const realtimeEmitter =
 // Allow multiple clients to connect without listener warning limits
 realtimeEmitter.setMaxListeners(0);
 
-if (process.env.NODE_ENV !== "production") {
-  globalForRealtime.realtimeEmitter = realtimeEmitter;
-}
+globalForRealtime.realtimeEmitter = realtimeEmitter;
 
 /**
  * Broadcasts a realtime event to all connected clients.

@@ -2,6 +2,8 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Pool, type PoolConfig } from "pg";
 
+import { databaseUrl, dbHost, dbName, dbPassword, dbPort, dbSsl, dbUser } from "@/lib/server/config";
+
 const globalForPg = globalThis as typeof globalThis & {
   pgPool?: Pool;
   pgSchemaInitialized?: boolean;
@@ -9,23 +11,38 @@ const globalForPg = globalThis as typeof globalThis & {
 
 /**
  * Sanitizes and prepares a PostgreSQL connection string.
- * Removes channel_binding if present (node-postgres uses direct TLS, not SASL channel binding).
+ * Strips accidental variable name prefixes (e.g. DATABASE_URL=...), quotes,
+ * and removes channel_binding if present (node-postgres uses direct TLS, not SASL channel binding).
  */
 function sanitizeConnectionString(url: string): string {
   let cleaned = url.trim();
+
+  // Strip accidental "export DATABASE_URL=" or "DATABASE_URL=" or "POSTGRES_URL=" if pasted into dashboard value
+  if (/^(export\s+)?(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=\s*/i.test(cleaned)) {
+    cleaned = cleaned.replace(/^(export\s+)?(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=\s*/i, "").trim();
+  }
+
+  // Strip surrounding quotes if wrapped
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
   // Strip channel_binding query param if present
   cleaned = cleaned.replace(/([?&])channel_binding=[^&]*(&|$)/g, (_match, prefix, suffix) => {
     return suffix === "&" ? prefix : "";
   });
+
   // Clean up trailing ? or &
   cleaned = cleaned.replace(/[?&]$/, "");
   return cleaned;
 }
 
 function createPool(): Pool {
-  if (process.env.DATABASE_URL) {
-    const rawUrl = process.env.DATABASE_URL;
-    const connectionString = sanitizeConnectionString(rawUrl);
+  if (databaseUrl) {
+    const connectionString = sanitizeConnectionString(databaseUrl);
 
     const isLocal =
       connectionString.includes("localhost") ||
@@ -42,11 +59,11 @@ function createPool(): Pool {
   }
 
   // Development with discrete environment variables (DB_HOST, DB_USER, etc.)
-  const host = process.env.DB_HOST || "localhost";
-  const port = Number(process.env.DB_PORT ?? 5432);
-  const user = process.env.DB_USER || "postgres";
-  const password = process.env.DB_PASSWORD || "";
-  const database = process.env.DB_NAME || "webspeci";
+  const host = dbHost;
+  const port = dbPort;
+  const user = dbUser;
+  const password = dbPassword;
+  const database = dbName;
 
   const config: PoolConfig = {
     host,
@@ -60,7 +77,7 @@ function createPool(): Pool {
   };
 
   if (
-    process.env.DB_SSL === "true" ||
+    dbSsl ||
     (host !== "localhost" && host !== "127.0.0.1")
   ) {
     config.ssl = { rejectUnauthorized: false };

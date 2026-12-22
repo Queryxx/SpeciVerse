@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { ActionProgress } from "@/components/admin/action-progress";
+import { ConfirmAction } from "@/components/admin/confirm-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +21,12 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
   const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [passwordMode, setPasswordMode] = useState<"generate" | "set">("generate");
+  const [pendingDelete, setPendingDelete] = useState<PublicUser | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [pendingRole, setPendingRole] = useState<{ user: PublicUser; role: Role } | null>(null);
+  const [updatingRole, setUpdatingRole] = useState(false);
+  const [roleError, setRoleError] = useState("");
 
   useRealtime((event) => {
     if (event.type === "users_changed") {
@@ -67,37 +75,49 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
     await refresh();
   }
 
-  async function onRoleChange(userId: string, role: Role) {
-    setError("");
-    const response = await fetch(`/api/users/${userId}`, {
+  async function confirmRoleChange() {
+    if (!pendingRole) return;
+    setRoleError("");
+    setUpdatingRole(true);
+    const response = await fetch(`/api/users/${pendingRole.user.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
+      body: JSON.stringify({ role: pendingRole.role }),
     });
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    setUpdatingRole(false);
     if (!response.ok) {
-      setError(body?.error ?? "Unable to change that role.");
+      setRoleError(body?.error ?? "Unable to change that role.");
       return;
     }
+    const updated = pendingRole;
+    setPendingRole(null);
+    setNotice(`${updated.user.name} is now ${roleLabel(updated.role)}.`);
     await refresh();
   }
 
-  async function onDelete(userId: string) {
-    setError("");
-    const response = await fetch(`/api/users/${userId}`, { method: "DELETE" });
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    setDeleteError("");
+    setDeleting(true);
+    const response = await fetch(`/api/users/${pendingDelete.id}`, { method: "DELETE" });
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    setDeleting(false);
     if (!response.ok) {
-      setError(body?.error ?? "Unable to delete that user.");
+      setDeleteError(body?.error ?? "Unable to delete that user.");
       return;
     }
+    const removed = pendingDelete.name;
+    setPendingDelete(null);
+    setNotice(`${removed} was removed.`);
     await refresh();
   }
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-8">
+    <section className="mx-auto flex max-w-5xl flex-col gap-6 sm:gap-8">
       <header>
         <p className="text-xs tracking-[0.16em] text-moss">ADMINISTRATORS ONLY</p>
-        <h1 className="mt-2 font-serif text-4xl">Staff</h1>
+        <h1 className="mt-2 font-serif text-2xl sm:text-3xl md:text-4xl">Staff</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
           Add a staff member by name, email, and role. Type a password or generate one. SpeciVerse emails that password
           to the address you enter. Media managers cannot open this page.
@@ -168,6 +188,11 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
         </div>
         {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
         {notice ? <p className="text-sm text-moss md:col-span-2">{notice}</p> : null}
+        {pending ? (
+          <div className="md:col-span-2">
+            <ActionProgress label="Adding staff member…" />
+          </div>
+        ) : null}
         <Button type="submit" disabled={pending} className="md:col-span-2 md:w-fit">
           {pending ? "Adding…" : "Add user"}
         </Button>
@@ -193,7 +218,12 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
                     aria-label={`Role for ${user.name}`}
                     value={user.role}
                     className="h-9 rounded-md border border-input bg-transparent px-2 text-sm"
-                    onChange={(event) => onRoleChange(user.id, event.target.value as Role)}
+                    onChange={(event) => {
+                      const role = event.target.value as Role;
+                      if (role === user.role) return;
+                      setRoleError("");
+                      setPendingRole({ user, role });
+                    }}
                   >
                     {roles.map((role) => (
                       <option key={role} value={role}>
@@ -207,7 +237,10 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
                     variant="outline"
                     size="sm"
                     disabled={user.id === currentUserId}
-                    onClick={() => onDelete(user.id)}
+                    onClick={() => {
+                      setDeleteError("");
+                      setPendingDelete(user);
+                    }}
                   >
                     Remove
                   </Button>
@@ -217,6 +250,43 @@ export function UserManager({ currentUserId, initialUsers }: UserManagerProps) {
           </tbody>
         </table>
       </div>
+
+      <ConfirmAction
+        open={Boolean(pendingDelete)}
+        title="Remove staff member?"
+        description={
+          pendingDelete
+            ? `${pendingDelete.name} will lose access to the dashboard. This cannot be undone.`
+            : "This staff member will lose access to the dashboard."
+        }
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        pending={deleting}
+        destructive
+        error={deleteError}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        onConfirm={confirmDelete}
+      />
+
+      <ConfirmAction
+        open={Boolean(pendingRole)}
+        title="Update role?"
+        description={
+          pendingRole
+            ? `${pendingRole.user.name} will become ${roleLabel(pendingRole.role)}.`
+            : "This staff member's role will change."
+        }
+        confirmLabel="Update role"
+        pendingLabel="Updating…"
+        pending={updatingRole}
+        error={roleError}
+        onOpenChange={(open) => {
+          if (!open) setPendingRole(null);
+        }}
+        onConfirm={confirmRoleChange}
+      />
     </section>
   );
 }

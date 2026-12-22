@@ -114,7 +114,8 @@ void main() {
 
 const ROOT =
   "relative h-full w-full overflow-hidden outline-none @container text-[var(--infinite-menu-text)] [-webkit-tap-highlight-color:transparent] focus-visible:shadow-[inset_0_0_0_2px_var(--infinite-menu-text)]";
-const CANVAS = "absolute inset-0 block h-full w-full cursor-grab touch-none active:cursor-grabbing";
+const CANVAS =
+  "absolute inset-0 block h-full w-full cursor-grab touch-pan-y active:cursor-grabbing";
 const LAYER = "group pointer-events-none absolute inset-0";
 const CUSTOM = "pointer-events-none absolute inset-0";
 const MOTION =
@@ -229,6 +230,7 @@ export default function InfiniteMenu({
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
+  const [fallback, setFallback] = useState(false);
   const [active, setActive] = useState(0);
   const [moving, setMoving] = useState(true);
   const [layout, setLayout] = useState("side");
@@ -256,17 +258,30 @@ export default function InfiniteMenu({
   useEffect(() => {
     const root = rootRef.current;
     const canvas = canvasRef.current;
-    const gl = canvas?.getContext("webgl2", { alpha: true, premultipliedAlpha: true, antialias: true });
-    if (!root || !canvas || !gl) return undefined;
+    const gl = canvas?.getContext("webgl2", {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: true,
+    });
+    if (!root || !canvas || !gl) {
+      setFallback(true);
+      return;
+    }
 
     const vertex = compile(gl, gl.VERTEX_SHADER, VERTEX);
     const fragment = compile(gl, gl.FRAGMENT_SHADER, FRAGMENT);
     const program = gl.createProgram();
-    if (!vertex || !fragment || !program) return undefined;
+    if (!vertex || !fragment || !program) {
+      setFallback(true);
+      return;
+    }
     gl.attachShader(program, vertex);
     gl.attachShader(program, fragment);
     gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return undefined;
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      setFallback(true);
+      return;
+    }
     gl.useProgram(program);
 
     const uniforms: Record<string, WebGLUniformLocation | null> = {};
@@ -330,11 +345,33 @@ export default function InfiniteMenu({
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      1,
+      1,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      new Uint8Array([0, 0, 0, 0]),
+    );
     gl.uniform1i(uniforms.uAtlas, 0);
 
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const atlas = { canvas: document.createElement("canvas"), cells: 1, cell: 512, request: 0, dirty: false };
+    const atlas = { canvas: document.createElement("canvas"), cells: 1, cell: 512, request: 0 };
+    const maxAtlas = Math.min(
+      gl.getParameter(gl.MAX_TEXTURE_SIZE),
+      root.clientWidth < 720 ? 2048 : 3072,
+    );
+    const requests = new Set<HTMLImageElement>();
+    function cancelImages() {
+      for (const img of requests) {
+        img.onload = img.onerror = null;
+        img.removeAttribute("src");
+      }
+      requests.clear();
+    }
     const drag = { active: false, id: -1, x: 0, y: 0, dx: 0, dy: 0, moved: 0, start: 0 };
     const state = {
       width: 1,
@@ -371,7 +408,7 @@ export default function InfiniteMenu({
       if (s.count === state.count) return;
       state.count = s.count;
       state.tiles = sphere(s.count);
-      const list = Math.max(1, itemsRef.current.length);
+      const list = Math.max(1, Math.min(s.count, itemsRef.current.length));
       const usage = new Array(list).fill(0);
       state.assign = state.tiles.map(() => -1);
       state.tiles.forEach((tile, i) => {
@@ -391,7 +428,9 @@ export default function InfiniteMenu({
         usage[pick] += 1;
       });
       const data = new Float32Array(s.count * 4);
-      state.tiles.forEach((tile, i) => data.set([tile[0], tile[1], tile[2], state.assign[i]], i * 4));
+      state.tiles.forEach((tile, i) =>
+        data.set([tile[0], tile[1], tile[2], state.assign[i]], i * 4),
+      );
       gl.bindBuffer(gl.ARRAY_BUFFER, tileBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       let first = -1;
@@ -406,64 +445,80 @@ export default function InfiniteMenu({
       state.target = first;
     };
 
-    const uploadAtlas = () => {
-      atlas.dirty = false;
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas.canvas);
-      gl.generateMipmap(gl.TEXTURE_2D);
-    };
-
+    // Reuse one tile-sized canvas. Only the changed square is uploaded to
+    // the GPU, and filtering cancels stale work before it can fill the atlas.
     const loadItems = (list: InfiniteMenuItem[]) => {
+      cancelImages();
       const request = ++atlas.request;
-      const total = Math.max(1, list.length);
-      atlas.cells = Math.ceil(Math.sqrt(total));
-      atlas.cell = clamp(Math.floor(4096 / atlas.cells), 64, 512);
-      atlas.canvas.width = atlas.cells * atlas.cell;
-      atlas.canvas.height = atlas.cells * atlas.cell;
+      const total = Math.min(list.length, settingsRef.current.count);
+      atlas.cells = Math.ceil(Math.sqrt(Math.max(total, 1)));
+      const size = Math.min(512, Math.floor(maxAtlas / atlas.cells));
+      atlas.cell = size;
+      atlas.canvas.width = atlas.canvas.height = size;
       const ctx = atlas.canvas.getContext("2d");
-      ctx?.clearRect(0, 0, atlas.canvas.width, atlas.canvas.height);
-      uploadAtlas();
+      if (!ctx) {
+        setFallback(true);
+        return;
+      }
+      const side = size * atlas.cells;
+      gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, side, side, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
       state.count = 0;
+      state.shown = -1;
+      state.started = total === 0;
       layoutTiles();
-      let pending = list.length;
-      if (!pending) state.started = true;
-      list.forEach((item, index) => {
+      let cursor = 0;
+      const loadNext = () => {
+        if (!alive || request !== atlas.request || cursor >= total) return;
+        const index = cursor++;
         const image = new Image();
+        requests.add(image);
         image.crossOrigin = "anonymous";
         image.decoding = "async";
         const done = () => {
-          pending -= 1;
-          if (pending <= 0) state.started = true;
+          if (!alive || request !== atlas.request) return;
+          requests.delete(image);
+          state.started = true;
+          loadNext();
+          if (!requests.size) {
+            gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+          }
           wake();
         };
         image.onload = () => {
-          if (!alive || request !== atlas.request || !ctx) return;
-          const size = atlas.cell;
-          const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
-          const width = image.naturalWidth * scale;
-          const height = image.naturalHeight * scale;
-          const x = (index % atlas.cells) * size;
-          const y = Math.floor(index / atlas.cells) * size;
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x, y, size, size);
-          ctx.clip();
-          ctx.drawImage(image, x + (size - width) / 2, y + (size - height) / 2, width, height);
-          ctx.restore();
-          atlas.dirty = true;
-          done();
-        };
-        image.onerror = () => {
           if (!alive || request !== atlas.request) return;
+          const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+          const w = image.naturalWidth * scale,
+            h = image.naturalHeight * scale;
+          ctx.clearRect(0, 0, size, size);
+          ctx.drawImage(image, (size - w) / 2, (size - h) / 2, w, h);
+          gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
+          gl.texSubImage2D(
+            gl.TEXTURE_2D,
+            0,
+            (index % atlas.cells) * size,
+            Math.floor(index / atlas.cells) * size,
+            gl.RGBA,
+            gl.UNSIGNED_BYTE,
+            atlas.canvas,
+          );
           done();
         };
-        image.src = item?.image ?? "";
-      });
+        image.onerror = done;
+        image.src = list[index].image;
+      };
+      for (let i = 0; i < 4; i++) loadNext();
+      wake();
     };
 
     const tileRadius = () =>
-      0.5 * RADIUS * Math.sqrt((4 * Math.PI) / Math.max(1, state.count)) * settingsRef.current.tileSize;
+      0.5 *
+      RADIUS *
+      Math.sqrt((4 * Math.PI) / Math.max(1, state.count)) *
+      settingsRef.current.tileSize;
 
     const restDistance = () => {
       const s = settingsRef.current;
@@ -564,7 +619,8 @@ export default function InfiniteMenu({
       if (!item) return;
       const handler = callbacksRef.current.onItemClick;
       if (handler) handler(item, itemIndex);
-      else if (item.link) window.open(item.link, item.link.startsWith("http") ? "_blank" : "_self", "noopener");
+      else if (item.link)
+        window.open(item.link, item.link.startsWith("http") ? "_blank" : "_self", "noopener");
     };
 
     const report = () => {
@@ -584,8 +640,11 @@ export default function InfiniteMenu({
       const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
       last = now;
       layoutTiles();
-      if (atlas.dirty) uploadAtlas();
-      if (state.started) state.reveal = Math.min(1, state.reveal + dt / (reduce ? 0.01 : 0.7));
+      if (!state.started) {
+        last = 0;
+        return;
+      }
+      state.reveal = reduce ? 1 : Math.min(1, state.reveal + dt / 0.7);
       const minSide = Math.min(state.width, state.height);
 
       if (drag.active) {
@@ -593,10 +652,16 @@ export default function InfiniteMenu({
           const length = Math.hypot(drag.dx, drag.dy);
           const angle = (length / minSide) * 2.6;
           const axis = normalize([drag.dy, drag.dx, 0]);
-          state.orientation = quatNormalize(quatMultiply(quatAxisAngle(axis, angle), state.orientation));
+          state.orientation = quatNormalize(
+            quatMultiply(quatAxisAngle(axis, angle), state.orientation),
+          );
           const blend = 1 - Math.exp(-dt * 30);
-          state.axis = normalize(state.axis.map((value, i) => value + ((axis[i] ?? 0) - value) * blend));
-          state.speed += (angle / dt - state.speed) * blend;
+          state.axis = normalize(
+            state.axis.map((value, i) => value + ((axis[i] ?? 0) - value) * blend),
+          );
+          state.speed = reduce
+            ? 0
+            : state.speed + (angle / Math.max(0.001, dt) - state.speed) * blend;
           drag.dx = 0;
           drag.dy = 0;
         } else {
@@ -604,7 +669,9 @@ export default function InfiniteMenu({
         }
       } else {
         if (state.speed > 0.0005) {
-          state.orientation = quatNormalize(quatMultiply(quatAxisAngle(state.axis, state.speed * dt), state.orientation));
+          state.orientation = quatNormalize(
+            quatMultiply(quatAxisAngle(state.axis, state.speed * dt), state.orientation),
+          );
           state.speed *= Math.exp(-dt * (6 - 5 * s.inertia));
         } else {
           state.speed = 0;
@@ -616,9 +683,13 @@ export default function InfiniteMenu({
         const pull = clamp(1 - state.speed / 1.4, 0, 1);
         if (angle > 0.0002 && pull > 0) {
           const axis = cross(currentPoint, FRONT);
-          const step = angle * (1 - Math.exp(-dt * (state.target >= 0 ? 6 : 8))) * pull;
+          const step = reduce
+            ? angle
+            : angle * (1 - Math.exp(-dt * (state.target >= 0 ? 6 : 8))) * pull;
           if (Math.hypot(axis[0], axis[1], axis[2]) > 1e-6) {
-            state.orientation = quatNormalize(quatMultiply(quatAxisAngle(normalize(axis), step), state.orientation));
+            state.orientation = quatNormalize(
+              quatMultiply(quatAxisAngle(normalize(axis), step), state.orientation),
+            );
           }
         } else if (state.target >= 0 && state.speed === 0) {
           state.target = -1;
@@ -627,7 +698,9 @@ export default function InfiniteMenu({
       }
 
       const frontTile = state.tiles[state.front];
-      const settledAngle = Math.acos(clamp(frontTile ? rotate(state.orientation, frontTile)[2] : 1, -1, 1));
+      const settledAngle = Math.acos(
+        clamp(frontTile ? rotate(state.orientation, frontTile)[2] : 1, -1, 1),
+      );
       const moving = drag.active || state.speed > 0.08 || settledAngle > 0.01;
       if (moving !== state.moving) {
         state.moving = moving;
@@ -638,9 +711,11 @@ export default function InfiniteMenu({
 
       const rest = restDistance();
       const pullAmount = clamp(drag.active ? 1 : state.speed / 2.2, 0, 1);
-      const target = rest + s.pullBack * pullAmount * RADIUS * 1.25 + (1 - state.reveal) * RADIUS * 1.5;
-      if (!state.camera) state.camera = target + RADIUS;
-      state.camera += (target - state.camera) * (1 - Math.exp(-dt * 4.5));
+      const target =
+        rest + s.pullBack * pullAmount * RADIUS * 1.25 + (1 - state.reveal) * RADIUS * 1.5;
+      if (reduce) state.camera = rest;
+      else if (!state.camera) state.camera = target + RADIUS;
+      if (!reduce) state.camera += (target - state.camera) * (1 - Math.exp(-dt * 4.5));
 
       if (s.autoplay > 0 && !moving && !state.hovered && !state.focused && !reduce) {
         state.idle += dt;
@@ -654,23 +729,29 @@ export default function InfiniteMenu({
 
       measure();
       const shiftTarget = state.layout === "stacked" ? Math.min(0.3, 72 / state.height) : 0;
-      state.shift += (shiftTarget - state.shift) * (1 - Math.exp(-dt * 6));
+      state.shift += (shiftTarget - state.shift) * (reduce ? 1 : 1 - Math.exp(-dt * 6));
       render();
 
       const busy =
         moving ||
         Math.abs(target - state.camera) > 0.001 ||
-        Math.abs((state.layout === "stacked" ? Math.min(0.3, 72 / state.height) : 0) - state.shift) > 0.0005 ||
+        Math.abs(
+          (state.layout === "stacked" ? Math.min(0.3, 72 / state.height) : 0) - state.shift,
+        ) > 0.0005 ||
         Math.abs((moving ? 0 : 1) - state.settle) > 0.002 ||
-        state.reveal < 1 ||
-        atlas.dirty ||
-        !state.started;
+        state.reveal < 1;
       if (busy) raf = requestAnimationFrame(frame);
       else {
         last = 0;
         if (s.autoplay > 0 && !state.hovered && !state.focused && !reduce) {
           clearTimeout(timer);
-          timer = window.setTimeout(wake, Math.max(16, (s.autoplay - state.idle) * 1000));
+          timer = window.setTimeout(
+            () => {
+              if (alive && visible && !state.hovered && !state.focused && !document.hidden)
+                goTo(neighbor(state.front, [1, 0]));
+            },
+            Math.max(16, (s.autoplay - state.idle) * 1000),
+          );
         }
       }
     };
@@ -712,7 +793,13 @@ export default function InfiniteMenu({
       gl.uniform1f(uniforms.uCamera, state.camera);
       gl.uniform1f(uniforms.uRadius, RADIUS);
       gl.uniform1f(uniforms.uTileRadius, tileRadius());
-      gl.uniform4f(uniforms.uSpin, state.axis[0], state.axis[1], state.axis[2], reduce ? 0 : state.speed);
+      gl.uniform4f(
+        uniforms.uSpin,
+        state.axis[0],
+        state.axis[1],
+        state.axis[2],
+        reduce ? 0 : state.speed,
+      );
       gl.uniform1f(uniforms.uStretch, s.stretch);
       gl.uniform1f(uniforms.uShift, state.shift);
       gl.uniform1f(uniforms.uCells, atlas.cells);
@@ -731,7 +818,13 @@ export default function InfiniteMenu({
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, atlasTexture);
       gl.bindVertexArray(vao);
-      gl.drawElementsInstanced(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0, state.tiles.length);
+      gl.drawElementsInstanced(
+        gl.TRIANGLES,
+        indices.length,
+        gl.UNSIGNED_SHORT,
+        0,
+        state.tiles.length,
+      );
       gl.bindVertexArray(null);
     };
 
@@ -742,7 +835,7 @@ export default function InfiniteMenu({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.pointerType === "mouse" && event.button !== 0) return;
+      if (drag.active || (event.pointerType === "mouse" && event.button !== 0)) return;
       canvas.setPointerCapture?.(event.pointerId);
       drag.active = true;
       drag.id = event.pointerId;
@@ -772,7 +865,7 @@ export default function InfiniteMenu({
       if (!drag.active || event.pointerId !== drag.id) return;
       drag.active = false;
       canvas.releasePointerCapture?.(event.pointerId);
-      if (drag.moved < 6 && performance.now() - drag.start < 450) {
+      if (event.type === "pointerup" && drag.moved < 6 && performance.now() - drag.start < 450) {
         const index = pick(event.clientX, event.clientY);
         if (index >= 0 && index === state.front) activate(index);
         else if (index >= 0) goTo(index);
@@ -814,15 +907,25 @@ export default function InfiniteMenu({
     };
 
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       state.width = Math.max(1, root.clientWidth);
       state.height = Math.max(1, root.clientHeight);
+      const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        2,
+        Math.sqrt(1500000 / (state.width * state.height)),
+      );
       canvas.width = Math.round(state.width * dpr);
       canvas.height = Math.round(state.height * dpr);
       render();
       wake();
     };
 
+    const onContextLost = () => {
+      visible = false;
+      cancelImages();
+      setFallback(true);
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost);
     engineRef.current = { loadItems, wake };
 
     canvas.addEventListener("pointerdown", onPointerDown);
@@ -844,14 +947,15 @@ export default function InfiniteMenu({
       }
     });
     visibility.observe(root);
-    layoutTiles();
     resize();
 
     return () => {
       alive = false;
+      cancelImages();
       cancelAnimationFrame(raf);
       clearTimeout(timer);
       engineRef.current = null;
+      canvas.removeEventListener("webglcontextlost", onContextLost);
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -911,13 +1015,36 @@ export default function InfiniteMenu({
           "--infinite-menu-accent": accent,
           "--infinite-menu-on-accent": onAccent,
           "--infinite-menu-shadow":
-            settings.theme === "light" ? "0 2px 18px rgba(255, 255, 255, 0.7)" : "0 2px 18px rgba(0, 0, 0, 0.45)",
+            settings.theme === "light"
+              ? "0 2px 18px rgba(255, 255, 255, 0.7)"
+              : "0 2px 18px rgba(0, 0, 0, 0.45)",
           ...style,
         } as React.CSSProperties
       }
     >
       <canvas ref={canvasRef} className={CANVAS} />
-      {showInfo &&
+      {fallback && (
+        <div className="absolute inset-0 grid grid-cols-2 gap-3 overflow-auto bg-forest p-5 text-white md:grid-cols-4">
+          {items.map((item, index) => (
+            <button
+              key={index}
+              className="cursor-pointer text-left"
+              type="button"
+              onClick={() => onItemClick?.(item, index)}
+            >
+              <img
+                src={item.image}
+                alt=""
+                loading="lazy"
+                className="mb-2 aspect-square w-full rounded-lg object-cover"
+              />
+              {item.title}
+            </button>
+          ))}
+        </div>
+      )}
+      {!fallback &&
+        showInfo &&
         current &&
         (renderInfo ? (
           <div className={CUSTOM}>{renderInfo(current, active % items.length, moving)}</div>

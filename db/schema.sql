@@ -68,7 +68,7 @@ CREATE TABLE species (
   image_alt text NOT NULL CHECK (char_length(btrim(image_alt)) BETWEEN 2 AND 200),
   -- Cloudinary asset. Folder convention: webspecie/species
   cloudinary_public_id text NOT NULL CHECK (char_length(btrim(cloudinary_public_id)) BETWEEN 1 AND 255),
-  cloudinary_secure_url text NOT NULL CHECK (cloudinary_secure_url ~* '^https://'),
+  cloudinary_secure_url text NOT NULL CHECK (cloudinary_secure_url ~* '^(https?://|data:image/|/uploads/)'),
   image_width integer NOT NULL CHECK (image_width > 0),
   image_height integer NOT NULL CHECK (image_height > 0),
   image_format text NOT NULL CHECK (image_format IN ('jpg', 'jpeg', 'png', 'webp')),

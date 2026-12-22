@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useEffect, useState } from "react";
 import { BookOpen, Code2, GraduationCap, Sparkles } from "lucide-react";
 
@@ -22,15 +23,36 @@ const DEFAULT_DEVELOPERS: Partial<Contributor>[] = [
 ];
 
 const DEFAULT_CONTRIBUTORS: Partial<Contributor>[] = [
-  { id: "4", name: "BTLED Contributor Student 1", sub_role: "Field Researcher", group_label: "BTLED 3" },
-  { id: "5", name: "BTLED Contributor Student 2", sub_role: "Data Curator", group_label: "BTLED 3" },
-  { id: "6", name: "BTLED Contributor Student 3", sub_role: "Content Reviewer", group_label: "BTLED 3" },
-  { id: "7", name: "BTLED Contributor Student 4", sub_role: "Species Documentation", group_label: "BTLED 3" },
+  {
+    id: "4",
+    name: "BTLED Contributor Student 1",
+    sub_role: "Field Researcher",
+    group_label: "BTLED 3",
+  },
+  {
+    id: "5",
+    name: "BTLED Contributor Student 2",
+    sub_role: "Data Curator",
+    group_label: "BTLED 3",
+  },
+  {
+    id: "6",
+    name: "BTLED Contributor Student 3",
+    sub_role: "Content Reviewer",
+    group_label: "BTLED 3",
+  },
+  {
+    id: "7",
+    name: "BTLED Contributor Student 4",
+    sub_role: "Species Documentation",
+    group_label: "BTLED 3",
+  },
 ];
 
 export function SiteFooter() {
   const [contributors, setContributors] = useState<Contributor[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [creditsOpen, setCreditsOpen] = useState(false);
 
   async function loadContributors() {
     try {
@@ -47,22 +69,25 @@ export function SiteFooter() {
   }
 
   useEffect(() => {
-    loadContributors();
-  }, []);
+    if (creditsOpen) loadContributors();
+  }, [creditsOpen]);
 
-  useRealtime((event) => {
-    if (event.type === "contributors_changed") {
-      loadContributors();
-    }
+  useRealtime({
+    enabled: creditsOpen,
+    onEvent: (event) => {
+      if (event.type === "contributors_changed") loadContributors();
+    },
   });
 
-  const developers = loaded && contributors.length > 0
-    ? contributors.filter((c) => c.role === "developer")
-    : DEFAULT_DEVELOPERS;
+  const developers =
+    loaded && contributors.length > 0
+      ? contributors.filter((c) => c.role === "developer")
+      : DEFAULT_DEVELOPERS;
 
-  const dataContributors = loaded && contributors.length > 0
-    ? contributors.filter((c) => c.role === "contributor")
-    : DEFAULT_CONTRIBUTORS;
+  const dataContributors =
+    loaded && contributors.length > 0
+      ? contributors.filter((c) => c.role === "contributor")
+      : DEFAULT_CONTRIBUTORS;
 
   return (
     <footer className="site-footer">
@@ -76,20 +101,22 @@ export function SiteFooter() {
       <span>Keep a little wonder close.</span>
 
       {/* UA Developer & Contributor Credits Link & Logo */}
-      <Dialog>
+      <Dialog open={creditsOpen} onOpenChange={setCreditsOpen}>
         <DialogTrigger asChild>
           <button
             type="button"
             className="footer-dev-trigger group cursor-pointer inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground transition-all hover:border-moss/60 hover:bg-moss/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             aria-label="View developers and data contributors"
           >
-            <img
+            <Image
+              width={20}
+              height={20}
               src="/images/ua.png"
               alt="University of Abra Logo"
               className="h-5 w-5 rounded-full object-contain transition-transform group-hover:scale-110"
             />
             <span className="font-sans text-[11px] tracking-wide">
-              developed by:{" "}
+              Developed by:{" "}
               <span className="font-semibold text-foreground underline decoration-moss/50 underline-offset-2 transition-colors group-hover:text-moss group-hover:decoration-moss">
                 UA student
               </span>
@@ -101,7 +128,9 @@ export function SiteFooter() {
           {/* Dialog Header with University Branding */}
           <div className="border-b border-border/70 bg-muted/40 px-6 pt-6 pb-5 text-center">
             <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-background p-1.5 shadow-xs ring-2 ring-moss/30">
-              <img
+              <Image
+                width={52}
+                height={52}
                 src="/images/ua.png"
                 alt="University of Abra"
                 className="h-full w-full rounded-full object-contain"
@@ -179,7 +208,9 @@ export function SiteFooter() {
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <Sparkles className="h-3 w-3 text-moss/70 shrink-0" />
-                      <span className="font-medium text-foreground truncate">{contributor.name}</span>
+                      <span className="font-medium text-foreground truncate">
+                        {contributor.name}
+                      </span>
                     </div>
                     {contributor.sub_role ? (
                       <span className="shrink-0 text-[10px] text-muted-foreground/80">

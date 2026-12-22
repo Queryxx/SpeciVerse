@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 
+import { ActionProgress } from "@/components/admin/action-progress";
+import { ConfirmAction } from "@/components/admin/confirm-action";
 import { SpeciesDropzone } from "@/components/admin/species/species-dropzone";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,8 +19,12 @@ type SpeciesManagerProps = {
 export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
   const [species, setSpecies] = useState(initialSpecies);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [pending, setPending] = useState(false);
   const [resetKey, setResetKey] = useState(0);
+  const [pendingDelete, setPendingDelete] = useState<UploadedSpecies | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useRealtime((event) => {
     if (event.type === "species_changed") {
@@ -40,6 +46,7 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
     event.preventDefault();
     const formElement = event.currentTarget;
     setError("");
+    setNotice("");
     setPending(true);
     const response = await fetch("/api/species", {
       method: "POST",
@@ -53,25 +60,32 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
     }
     formElement.reset();
     setResetKey((k) => k + 1);
+    setNotice("Species uploaded.");
     await refresh();
   }
 
-  async function onDelete(id: string) {
-    setError("");
-    const response = await fetch(`/api/species/${id}`, { method: "DELETE" });
+  async function confirmDelete() {
+    if (!pendingDelete) return;
+    setDeleteError("");
+    setDeleting(true);
+    const response = await fetch(`/api/species/${pendingDelete.id}`, { method: "DELETE" });
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
+    setDeleting(false);
     if (!response.ok) {
-      setError(body?.error ?? "Unable to remove that species.");
+      setDeleteError(body?.error ?? "Unable to remove that species.");
       return;
     }
+    const removed = pendingDelete.name;
+    setPendingDelete(null);
+    setNotice(`${removed} was removed.`);
     await refresh();
   }
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-8">
+    <section className="mx-auto flex max-w-5xl flex-col gap-6 sm:gap-8">
       <header>
         <p className="text-xs tracking-[0.16em] text-moss">MEDIA DESK</p>
-        <h1 className="mt-2 font-serif text-4xl">Species</h1>
+        <h1 className="mt-2 font-serif text-2xl sm:text-3xl md:text-4xl">Species</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
           Administrators and media managers can upload species portraits. These records stay in the staff library.
         </p>
@@ -129,6 +143,12 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
           <SpeciesDropzone id="image" name="image" resetSignal={resetKey} />
         </div>
         {error ? <p className="text-sm text-destructive md:col-span-2">{error}</p> : null}
+        {notice ? <p className="text-sm text-moss md:col-span-2">{notice}</p> : null}
+        {pending ? (
+          <div className="md:col-span-2">
+            <ActionProgress label="Uploading species…" />
+          </div>
+        ) : null}
         <Button type="submit" disabled={pending} className="md:col-span-2 md:w-fit">
           {pending ? "Uploading…" : "Upload species"}
         </Button>
@@ -151,7 +171,14 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
                   {item.category} · {item.status} · {item.region}
                 </p>
                 <p className="text-xs text-muted-foreground">Added by {item.createdByName}</p>
-                <Button variant="outline" size="sm" onClick={() => onDelete(item.id)}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteError("");
+                    setPendingDelete(item);
+                  }}
+                >
                   Remove
                 </Button>
               </div>
@@ -159,6 +186,25 @@ export function SpeciesManager({ initialSpecies }: SpeciesManagerProps) {
           ))}
         </ul>
       )}
+
+      <ConfirmAction
+        open={Boolean(pendingDelete)}
+        title="Remove species?"
+        description={
+          pendingDelete
+            ? `${pendingDelete.name} will be removed from the staff library. This cannot be undone.`
+            : "This species will be removed from the staff library."
+        }
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        pending={deleting}
+        destructive
+        error={deleteError}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        onConfirm={confirmDelete}
+      />
     </section>
   );
 }

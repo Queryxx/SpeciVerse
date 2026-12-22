@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { BookOpen, Code2, Edit2, GraduationCap, Plus, Sparkles, Trash2, X } from "lucide-react";
 
+import { ActionProgress } from "@/components/admin/action-progress";
+import { ConfirmAction } from "@/components/admin/confirm-action";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -32,6 +34,7 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
   // Delete Confirm State
   const [deletingItem, setDeletingItem] = useState<Contributor | null>(null);
   const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
   useRealtime((event) => {
     if (event.type === "contributors_changed") {
@@ -134,6 +137,7 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
 
   async function onDelete() {
     if (!deletingItem) return;
+    setDeleteError("");
     setDeletePending(true);
 
     try {
@@ -143,7 +147,7 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
 
       setDeletePending(false);
       if (!response.ok) {
-        setError("Unable to delete person.");
+        setDeleteError("Unable to delete person.");
         return;
       }
 
@@ -153,7 +157,7 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
       await refresh();
     } catch {
       setDeletePending(false);
-      setError("An unexpected error occurred while deleting.");
+      setDeleteError("An unexpected error occurred while deleting.");
     }
   }
 
@@ -161,9 +165,9 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
   const dataContributors = contributors.filter((c) => c.role === "contributor");
 
   return (
-    <div className="space-y-10 p-6 md:p-8">
+    <div className="space-y-8 sm:space-y-10 p-4 sm:p-6 md:p-8">
       <div>
-        <h1 className="font-serif text-2xl font-bold tracking-tight text-foreground md:text-3xl">
+        <h1 className="font-serif text-xl font-bold tracking-tight text-foreground sm:text-2xl md:text-3xl">
           Contributors & Developers
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
@@ -241,9 +245,12 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
           </div>
 
           <div className="flex items-end">
-            <Button type="submit" disabled={pending} className="w-full">
-              {pending ? "Adding…" : "Add Member"}
-            </Button>
+            <div className="w-full space-y-3">
+              {pending ? <ActionProgress label="Adding member…" /> : null}
+              <Button type="submit" disabled={pending} className="w-full">
+                {pending ? "Adding…" : "Add Member"}
+              </Button>
+            </div>
           </div>
 
           {error ? <p className="col-span-full text-sm text-destructive">{error}</p> : null}
@@ -311,7 +318,10 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeletingItem(dev)}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeletingItem(dev);
+                          }}
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
                           title="Delete"
                         >
@@ -387,7 +397,10 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
                         </button>
                         <button
                           type="button"
-                          onClick={() => setDeletingItem(c)}
+                          onClick={() => {
+                            setDeleteError("");
+                            setDeletingItem(c);
+                          }}
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/15 hover:text-destructive"
                           title="Delete"
                         >
@@ -404,7 +417,7 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
       </div>
 
       {/* Edit Modal Dialog */}
-      <Dialog open={Boolean(editingItem)} onOpenChange={(open) => !open && setEditingItem(null)}>
+      <Dialog open={Boolean(editingItem)} onOpenChange={(open) => !open && !editPending && setEditingItem(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Edit Team Member</DialogTitle>
@@ -448,10 +461,11 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
                 <Input id="edit-sort" name="sort_order" type="number" defaultValue={editingItem.sort_order} min={0} />
               </div>
 
+              {editPending ? <ActionProgress label="Saving changes…" /> : null}
               {editError ? <p className="text-sm text-destructive">{editError}</p> : null}
 
               <DialogFooter>
-                <Button type="button" variant="outline" onClick={() => setEditingItem(null)}>
+                <Button type="button" variant="outline" disabled={editPending} onClick={() => setEditingItem(null)}>
                   Cancel
                 </Button>
                 <Button type="submit" disabled={editPending}>
@@ -463,25 +477,24 @@ export function ContributorManager({ initialContributors }: ContributorManagerPr
         </DialogContent>
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
-      <Dialog open={Boolean(deletingItem)} onOpenChange={(open) => !open && setDeletingItem(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Remove Team Member?</DialogTitle>
-            <DialogDescription>
-              Are you sure you want to remove &ldquo;{deletingItem?.name}&rdquo;? This will immediately remove them from the credits dialog in the footer.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="gap-2 sm:gap-0">
-            <Button type="button" variant="outline" onClick={() => setDeletingItem(null)}>
-              Cancel
-            </Button>
-            <Button type="button" variant="destructive" onClick={onDelete} disabled={deletePending}>
-              {deletePending ? "Removing…" : "Remove"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmAction
+        open={Boolean(deletingItem)}
+        title="Remove team member?"
+        description={
+          deletingItem
+            ? `${deletingItem.name} will be removed from the credits in the footer. This cannot be undone.`
+            : "This person will be removed from the credits in the footer."
+        }
+        confirmLabel="Remove"
+        pendingLabel="Removing…"
+        pending={deletePending}
+        destructive
+        error={deleteError}
+        onOpenChange={(open) => {
+          if (!open) setDeletingItem(null);
+        }}
+        onConfirm={onDelete}
+      />
     </div>
   );
 }

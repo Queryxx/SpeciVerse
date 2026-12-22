@@ -272,23 +272,23 @@ export function DashboardCharts({ species }: DashboardChartsProps) {
             No contributor data found.
           </div>
         ) : (
-          <div className="grid gap-6 md:grid-cols-2 items-center">
-            <div className="h-48 w-full">
+          <div className="grid gap-6 items-center md:grid-cols-2">
+            <div className="h-48 w-full min-w-0">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart
                   data={contributorData}
                   layout="vertical"
-                  margin={{ top: 5, right: 20, left: 20, bottom: 5 }}
+                  margin={{ top: 5, right: 10, left: 0, bottom: 5 }}
                 >
                   <XAxis type="number" stroke="#888888" fontSize={11} allowDecimals={false} />
                   <YAxis
                     type="category"
                     dataKey="name"
                     stroke="#888888"
-                    fontSize={11}
+                    fontSize={10}
                     tickLine={false}
                     axisLine={false}
-                    width={110}
+                    width={90}
                   />
                   <Tooltip
                     contentStyle={{

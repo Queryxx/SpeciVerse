@@ -113,7 +113,8 @@ interface Drag {
 }
 
 const ROOT = "group/masonry relative w-full";
-const ITEM = "group/item absolute top-0 left-0 will-change-transform data-[dragging]:z-10 data-[hidden]:invisible";
+const ITEM =
+  "group/item absolute top-0 left-0 will-change-transform data-[dragging]:z-10 data-[hidden]:invisible";
 const CARD =
   "group/card relative block h-full w-full cursor-pointer rounded-[var(--masonry-radius,12px)] border-0 bg-transparent p-0 text-left text-inherit no-underline outline-none [-webkit-tap-highlight-color:transparent] [font:inherit] [transform:perspective(900px)_rotateX(var(--masonry-tilt-x,0deg))_rotateY(var(--masonry-tilt-y,0deg))_translateY(var(--masonry-lift,0px))_scale(var(--masonry-scale,1))] [transition:transform_0.5s_cubic-bezier(0.2,0.8,0.2,1),box-shadow_0.5s_cubic-bezier(0.2,0.8,0.2,1),opacity_0.35s_ease] focus-visible:outline-2 focus-visible:outline-offset-[3px] focus-visible:outline-current group-data-[hover=lift]/masonry:group-hover/item:shadow-[0_22px_40px_-22px_rgba(0,0,0,0.55)] group-data-[hover=lift]/masonry:group-hover/item:[--masonry-lift:-6px] group-data-[hover=lift]/masonry:group-hover/item:[--masonry-scale:1.02] group-data-[hover=tilt]/masonry:[transition:transform_0.25s_cubic-bezier(0.2,0.8,0.2,1),box-shadow_0.5s_cubic-bezier(0.2,0.8,0.2,1),opacity_0.35s_ease] group-data-[hover=tilt]/masonry:group-hover/item:shadow-[0_26px_44px_-24px_rgba(0,0,0,0.55)] group-data-[hover=tilt]/masonry:group-hover/item:[--masonry-scale:1.03] group-data-[dimmed]/item:opacity-35 group-data-[dragging]/item:cursor-grabbing group-data-[dragging]/item:shadow-[0_34px_60px_-26px_rgba(0,0,0,0.6)] group-data-[dragging]/item:[--masonry-scale:1.05]";
 const MEDIA =
@@ -163,7 +164,12 @@ const aspectOf = (item: MasonryItem, measured: Measured) => {
 
 const needsMeasure = (item: MasonryItem) => !((item.height ?? 0) > 0);
 
-const gridOf = (width: number, columns: "auto" | number, columnWidth: number, gap: number): Grid => {
+const gridOf = (
+  width: number,
+  columns: "auto" | number,
+  columnWidth: number,
+  gap: number,
+): Grid => {
   const fixed = Number(columns);
   const count =
     columns !== "auto" && fixed > 0
@@ -223,7 +229,11 @@ const layoutOf = (
 ): Layout => {
   const grid = gridOf(width, columns, columnWidth, gap);
   const heights = new Array(grid.count).fill(0);
-  const tiles = list.map((item) => ({ item, id: keyOf(item), ...place(heights, item, grid, gap, measured, true) }));
+  const tiles = list.map((item) => ({
+    item,
+    id: keyOf(item),
+    ...place(heights, item, grid, gap, measured, true),
+  }));
   return { tiles, height: Math.max(0, Math.max(...heights) - gap) };
 };
 
@@ -324,7 +334,10 @@ export default function Masonry({
   }, [items, order]);
 
   const layout = useMemo(
-    () => (width && ready ? layoutOf(ordered, width, columns, columnWidth, settings.gap, measured) : null),
+    () =>
+      width && ready
+        ? layoutOf(ordered, width, columns, columnWidth, settings.gap, measured)
+        : null,
     [ordered, width, ready, columns, columnWidth, settings.gap, measured],
   );
   const layoutRef = useRef(layout);
@@ -366,7 +379,10 @@ export default function Masonry({
       const image = new Image();
       image.onload = () => {
         if (cancelled || !image.naturalWidth) return;
-        setMeasured((current) => ({ ...current, [keyOf(item)]: image.naturalHeight / image.naturalWidth }));
+        setMeasured((current) => ({
+          ...current,
+          [keyOf(item)]: image.naturalHeight / image.naturalWidth,
+        }));
       };
       image.src = item.img;
     });
@@ -382,7 +398,8 @@ export default function Masonry({
   }, [measured, ready, items]);
 
   const reduced = () =>
-    typeof window !== "undefined" && (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+    typeof window !== "undefined" &&
+    (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 
   const paint = (id: string, spring: Spring) => {
     const node = nodes.current.get(id);
@@ -492,7 +509,9 @@ export default function Masonry({
         return;
       }
       const direction =
-        s.animateFrom === "random" ? DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)] : s.animateFrom;
+        s.animateFrom === "random"
+          ? DIRECTIONS[Math.floor(Math.random() * DIRECTIONS.length)]
+          : s.animateFrom;
       const distance = 60 + Math.min(spring.h, 280) * 0.35;
       spring.x = spring.tx;
       spring.y = spring.ty;
@@ -544,10 +563,19 @@ export default function Masonry({
       const spring = springs.current.get(id);
       previous.delete(id);
       if (!spring?.shown) return;
-      leaving.push({ id, item: entry.item, x: spring.x, y: spring.y, s: spring.s, w: entry.w, h: entry.h });
+      leaving.push({
+        id,
+        item: entry.item,
+        x: spring.x,
+        y: spring.y,
+        s: spring.s,
+        w: entry.w,
+        h: entry.h,
+      });
       springs.current.delete(id);
     });
-    if (leaving.length) setGhosts((current) => [...current.filter((ghost) => !live.has(ghost.id)), ...leaving]);
+    if (leaving.length)
+      setGhosts((current) => [...current.filter((ghost) => !live.has(ghost.id)), ...leaving]);
     setOrder(null);
   }, [itemsKey]);
 
@@ -666,7 +694,8 @@ export default function Masonry({
 
   useEffect(() => {
     const strength = settingsRef.current.parallax;
-    const layers = () => [...nodes.current.values()].map((node) => node.querySelector<HTMLElement>("[data-parallax]"));
+    const layers = () =>
+      [...nodes.current.values()].map((node) => node.querySelector<HTMLElement>("[data-parallax]"));
     if (!strength || !layout) {
       layers().forEach((layer) => {
         if (layer) layer.style.transform = "";
@@ -677,7 +706,9 @@ export default function Masonry({
     const scroller = scrollerOf(rootRef.current);
     const update = () => {
       raf = 0;
-      const frameBox = scroller ? scroller.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const frameBox = scroller
+        ? scroller.getBoundingClientRect()
+        : { top: 0, bottom: window.innerHeight };
       const top = Math.max(frameBox.top, 0);
       const bottom = Math.min(frameBox.bottom, window.innerHeight);
       const center = (top + bottom) / 2;
@@ -687,7 +718,11 @@ export default function Masonry({
         const rect = node.getBoundingClientRect();
         if (rect.bottom < top - 200 || rect.top > bottom + 200) return;
         const reach = strength * 0.2 * rect.height;
-        const shift = clamp(-(rect.top + rect.height / 2 - center) * strength * 0.25, -reach, reach);
+        const shift = clamp(
+          -(rect.top + rect.height / 2 - center) * strength * 0.25,
+          -reach,
+          reach,
+        );
         layer.style.transform = `translate3d(0, ${shift.toFixed(2)}px, 0) scale(${(1 + strength * 0.4 + 0.002).toFixed(3)})`;
       });
     };
@@ -787,7 +822,15 @@ export default function Masonry({
     const grid = paramsRef.current;
     if (!dragged || !grid.width) return;
     const others = list.filter((item) => keyOf(item) !== drag.id);
-    const slots = slotsFor(others, dragged, grid.width, grid.columns, grid.columnWidth, grid.gap, grid.measured);
+    const slots = slotsFor(
+      others,
+      dragged,
+      grid.width,
+      grid.columns,
+      grid.columnWidth,
+      grid.gap,
+      grid.measured,
+    );
     const cx = spring.x + spring.w / 2;
     const cy = spring.y + spring.h / 2;
     const current = list.indexOf(dragged);
@@ -851,7 +894,8 @@ export default function Masonry({
   const openIndex = openId ? ordered.findIndex((item) => keyOf(item) === openId) : -1;
   const openItem = openIndex >= 0 ? ordered[openIndex] : null;
 
-  const mediaRect = (id: string) => nodes.current.get(id)?.querySelector("[data-media]")?.getBoundingClientRect() ?? null;
+  const mediaRect = (id: string) =>
+    nodes.current.get(id)?.querySelector("[data-media]")?.getBoundingClientRect() ?? null;
 
   const frameFor = (item: MasonryItem) => {
     const aspect = aspectOf(item, measured);
@@ -897,10 +941,16 @@ export default function Masonry({
       ],
       { duration: 380, easing: EASE, fill: "forwards" },
     );
-    backdrop?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: "ease", fill: "forwards" });
+    backdrop?.animate([{ opacity: 1 }, { opacity: 0 }], {
+      duration: 300,
+      easing: "ease",
+      fill: "forwards",
+    });
     box
       ?.querySelectorAll("[data-box-fade]")
-      .forEach((node) => node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }));
+      .forEach((node) =>
+        node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "forwards" }),
+      );
     animation.finished
       .then(() => {
         if (token !== tokenRef.current) return;
@@ -962,7 +1012,10 @@ export default function Masonry({
       );
       backdrop?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 360, easing: "ease" });
       fades.forEach((fade) =>
-        fade.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], { duration: 560, easing: "ease" }),
+        fade.animate([{ opacity: 0 }, { opacity: 0, offset: 0.5 }, { opacity: 1 }], {
+          duration: 560,
+          easing: "ease",
+        }),
       );
     }
   }, [openId]);
@@ -977,7 +1030,10 @@ export default function Masonry({
     const map = nodes.current;
     return () => {
       document.documentElement.style.overflow = previous;
-      map.get(lastShownRef.current ?? "")?.querySelector<HTMLElement>("[data-card]")?.focus({ preventScroll: true });
+      map
+        .get(lastShownRef.current ?? "")
+        ?.querySelector<HTMLElement>("[data-card]")
+        ?.focus({ preventScroll: true });
     };
   }, [isOpen]);
 
@@ -1025,10 +1081,12 @@ export default function Masonry({
                 src={item.img}
                 alt={item.alt ?? item.title ?? ""}
                 draggable={false}
+                loading="lazy"
                 decoding="async"
                 data-loaded={loaded.current.has(id) ? "" : undefined}
                 ref={(image) => {
-                  if (image?.complete && image.naturalWidth && !loaded.current.has(id)) markLoaded(id);
+                  if (image?.complete && image.naturalWidth && !loaded.current.has(id))
+                    markLoaded(id);
                 }}
                 onLoad={() => markLoaded(id)}
                 onError={() => markLoaded(id)}
@@ -1055,7 +1113,14 @@ export default function Masonry({
             role="listitem"
           >
             {!lightbox && item.url ? (
-              <a {...shared} href={item.url} target="_blank" rel="noopener noreferrer" draggable={false} aria-label={label}>
+              <a
+                {...shared}
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                draggable={false}
+                aria-label={label}
+              >
                 {content}
               </a>
             ) : lightbox || onItemClick ? (
@@ -1105,13 +1170,25 @@ export default function Masonry({
                 src={openItem.img}
                 alt={openItem.alt ?? openItem.title ?? ""}
                 draggable={false}
-                style={{ width: box.width, height: box.height, left: box.left, top: box.top, borderRadius: 6 }}
+                style={{
+                  width: box.width,
+                  height: box.height,
+                  left: box.left,
+                  top: box.top,
+                  borderRadius: 6,
+                }}
                 onClick={closeBox}
               />
               {box.room > 0 ? (
-                <div className={BOX_CAPTION} data-box-fade="" style={{ top: box.top + box.height + 18 }}>
+                <div
+                  className={BOX_CAPTION}
+                  data-box-fade=""
+                  style={{ top: box.top + box.height + 18 }}
+                >
                   {openItem.title ? <span>{openItem.title}</span> : null}
-                  {openItem.description ? <span className={BOX_MUTED}>{openItem.description}</span> : null}
+                  {openItem.description ? (
+                    <span className={BOX_MUTED}>{openItem.description}</span>
+                  ) : null}
                   {openItem.url ? (
                     <a href={openItem.url}>
                       Open
@@ -1120,15 +1197,34 @@ export default function Masonry({
                   ) : null}
                 </div>
               ) : null}
-              <button type="button" className={BOX_CLOSE} data-box-fade="" data-box-close="" aria-label="Close" onClick={closeBox}>
+              <button
+                type="button"
+                className={BOX_CLOSE}
+                data-box-fade=""
+                data-box-close=""
+                aria-label="Close"
+                onClick={closeBox}
+              >
                 <X size={20} strokeWidth={2} />
               </button>
               {ordered.length > 1 ? (
                 <>
-                  <button type="button" className={BOX_PREV} data-box-fade="" aria-label="Previous" onClick={() => stepBox(-1)}>
+                  <button
+                    type="button"
+                    className={BOX_PREV}
+                    data-box-fade=""
+                    aria-label="Previous"
+                    onClick={() => stepBox(-1)}
+                  >
                     <ArrowLeft size={20} strokeWidth={2} />
                   </button>
-                  <button type="button" className={BOX_NEXT} data-box-fade="" aria-label="Next" onClick={() => stepBox(1)}>
+                  <button
+                    type="button"
+                    className={BOX_NEXT}
+                    data-box-fade=""
+                    aria-label="Next"
+                    onClick={() => stepBox(1)}
+                  >
                     <ArrowRight size={20} strokeWidth={2} />
                   </button>
                 </>

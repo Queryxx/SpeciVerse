@@ -1,23 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { KeyRound, ShieldCheck } from "lucide-react";
 
+import { ActionProgress } from "@/components/admin/action-progress";
+import { ConfirmAction } from "@/components/admin/confirm-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+
+type PasswordDraft = {
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+};
 
 export function ChangePasswordForm() {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [pending, setPending] = useState(false);
+  const [draft, setDraft] = useState<PasswordDraft | null>(null);
+  const [updateError, setUpdateError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
     setError("");
     setSuccess("");
-    setPending(true);
+    setUpdateError("");
 
     const form = new FormData(formElement);
     const currentPassword = String(form.get("currentPassword") ?? "");
@@ -26,35 +37,42 @@ export function ChangePasswordForm() {
 
     if (newPassword !== confirmPassword) {
       setError("New passwords do not match.");
-      setPending(false);
       return;
     }
 
     if (newPassword.length < 8) {
       setError("New password must be at least 8 characters long.");
-      setPending(false);
       return;
     }
 
+    setDraft({ currentPassword, newPassword, confirmPassword });
+  }
+
+  async function confirmUpdate() {
+    if (!draft) return;
+    setUpdateError("");
+    setPending(true);
     const response = await fetch("/api/auth/change-password", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+      body: JSON.stringify(draft),
     });
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
     setPending(false);
 
     if (!response.ok) {
-      setError(body?.error ?? "Unable to change password.");
+      setUpdateError(body?.error ?? "Unable to change password.");
       return;
     }
 
-    formElement.reset();
+    formRef.current?.reset();
+    setDraft(null);
     setSuccess("Password updated successfully.");
   }
 
   return (
     <form
+      ref={formRef}
       className="grid gap-4 rounded-md border border-border bg-card p-6 sm:max-w-md"
       onSubmit={onSubmit}
     >
@@ -109,9 +127,25 @@ export function ChangePasswordForm() {
         </div>
       ) : null}
 
+      {pending ? <ActionProgress label="Updating password…" /> : null}
+
       <Button type="submit" disabled={pending} className="w-fit">
         {pending ? "Updating…" : "Update password"}
       </Button>
+
+      <ConfirmAction
+        open={Boolean(draft)}
+        title="Update password?"
+        description="Your current password will be replaced. Use the new one the next time you sign in."
+        confirmLabel="Update password"
+        pendingLabel="Updating…"
+        pending={pending}
+        error={updateError}
+        onOpenChange={(open) => {
+          if (!open) setDraft(null);
+        }}
+        onConfirm={confirmUpdate}
+      />
     </form>
   );
 }

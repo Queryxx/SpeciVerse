@@ -7,17 +7,11 @@ import { SiteHeader } from "@/components/layout/site-header";
 import { categoryFromSlug, categorySlug, speciesCategories } from "@/data/species";
 import { getPublicSpecies } from "@/lib/server/species-records";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
 };
-
-export function generateStaticParams() {
-  return speciesCategories
-    .filter((category) => category !== "All species")
-    .map((category) => ({ slug: categorySlug(category) }));
-}
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;

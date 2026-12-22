@@ -1,8 +1,10 @@
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { unlink } from "node:fs/promises";
 import path from "node:path";
 
 import { speciesCategories, speciesStatuses, type UploadedSpecies } from "@/lib/auth/types";
-import { type Species } from "@/data/species";
+import { revalidatePath } from "next/cache";
+
+import { categorySlug, speciesCategories as guideCategories, type Species } from "@/data/species";
 import { ensureDatabaseSchema, pool } from "@/lib/server/db";
 import { StoreError } from "@/lib/server/errors";
 import {
@@ -11,11 +13,6 @@ import {
   deleteFromCloudinary,
 } from "@/lib/server/cloudinary";
 
-type SpeciesDatabase = {
-  species: UploadedSpecies[];
-};
-
-const databasePath = path.join(process.cwd(), "data", "db", "species.json");
 const uploadDirectory = path.join(process.cwd(), "public", "uploads", "species");
 const maxImageBytes = 10 * 1024 * 1024; // 10 MB
 
@@ -36,27 +33,9 @@ function withLock<T>(task: () => Promise<T>) {
   return run;
 }
 
-async function readDatabase(): Promise<SpeciesDatabase> {
-  try {
-    const raw = await readFile(databasePath, "utf8");
-    const parsed = JSON.parse(raw) as Partial<SpeciesDatabase>;
-    return { species: Array.isArray(parsed.species) ? parsed.species : [] };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { species: [] };
-    throw error;
-  }
-}
-
-async function writeDatabase(database: SpeciesDatabase) {
-  await mkdir(path.dirname(databasePath), { recursive: true });
-  await writeFile(databasePath, JSON.stringify(database, null, 2));
-}
-
 export async function listSpecies(): Promise<UploadedSpecies[]> {
   await ensureDatabaseSchema();
-  // 1. Try querying PostgreSQL species table if available
-  try {
-    const pgResult = await pool.query<{
+  const pgResult = await pool.query<{
       id: string;
       name: string;
       scientific_name: string;
@@ -80,29 +59,20 @@ export async function listSpecies(): Promise<UploadedSpecies[]> {
       ORDER BY s.created_at DESC
     `);
 
-    if (pgResult.rows.length > 0) {
-      return pgResult.rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        scientific: row.scientific_name,
-        category: row.category,
-        region: row.region,
-        status: row.status,
-        introduction: row.introduction,
-        image: row.cloudinary_secure_url.replace("https://speciverse.local", ""),
-        cloudinaryPublicId: row.cloudinary_public_id,
-        createdAt: row.created_at.toISOString(),
-        createdBy: row.created_by,
-        createdByName: row.created_by_name || "Staff",
-      }));
-    }
-  } catch {
-    // If Postgres table doesn't exist yet or connection fails, fall back to species.json
-  }
-
-  // 2. Fall back to JSON database
-  const database = await readDatabase();
-  return [...database.species].sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    return pgResult.rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      scientific: row.scientific_name,
+      category: row.category,
+      region: row.region,
+      status: row.status,
+      introduction: row.introduction,
+      image: row.cloudinary_secure_url.replace("https://speciverse.local", ""),
+      cloudinaryPublicId: row.cloudinary_public_id,
+      createdAt: row.created_at.toISOString(),
+      createdBy: row.created_by,
+      createdByName: row.created_by_name || "Staff",
+    }));
 }
 
 export async function getSpeciesById(id: string): Promise<UploadedSpecies | null> {
@@ -121,39 +91,24 @@ export async function createSpecies(input: {
   createdBy: string;
   createdByName: string;
 }) {
+  clearPublicSpeciesCache();
   await ensureDatabaseSchema();
   const extension = imageExtensions[input.image.type as keyof typeof imageExtensions];
   if (!extension) throw new StoreError("Upload a JPG, PNG, or WebP image.", 400);
   if (input.image.size > maxImageBytes) throw new StoreError("Images must be 10 MB or smaller.", 400);
 
-  let imageUrl: string;
-  let cloudinaryPublicId: string | undefined;
-
-  // Upload to Cloudinary when configured
-  if (isCloudinaryConfigured()) {
-    try {
-      const uploadResult = await uploadToCloudinary(input.image, {
-        folder: "speciverse/species",
-      });
-      imageUrl = uploadResult.secureUrl;
-      cloudinaryPublicId = uploadResult.publicId;
-    } catch (error) {
-      console.warn("Cloudinary upload failed, falling back to local file storage:", error);
-      // Fallback to local storage so user record is never lost
-      const id = crypto.randomUUID();
-      const filename = `${id}${extension}`;
-      await mkdir(uploadDirectory, { recursive: true });
-      await writeFile(path.join(uploadDirectory, filename), Buffer.from(await input.image.arrayBuffer()));
-      imageUrl = `/uploads/species/${filename}`;
-    }
-  } else {
-    // Local storage fallback if Cloudinary credentials are not yet added
-    const id = crypto.randomUUID();
-    const filename = `${id}${extension}`;
-    await mkdir(uploadDirectory, { recursive: true });
-    await writeFile(path.join(uploadDirectory, filename), Buffer.from(await input.image.arrayBuffer()));
-    imageUrl = `/uploads/species/${filename}`;
+  if (!isCloudinaryConfigured()) {
+    throw new StoreError(
+      "Species images are stored in Cloudinary. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET.",
+      500,
+    );
   }
+
+  const uploadResult = await uploadToCloudinary(input.image, {
+    folder: "speciverse/species",
+  });
+  const imageUrl = uploadResult.secureUrl;
+  const cloudinaryPublicId = uploadResult.publicId;
 
   return withLock(async () => {
     const id = crypto.randomUUID();
@@ -172,7 +127,6 @@ export async function createSpecies(input: {
       createdByName: input.createdByName,
     };
 
-    // 1. Try persisting to PostgreSQL
     try {
       await pool.query(
         `INSERT INTO species (
@@ -206,55 +160,54 @@ export async function createSpecies(input: {
           `Contributed by ${record.createdByName}`,
           record.name,
           record.cloudinaryPublicId || `local_${record.id}`,
-          record.image.startsWith("http") ? record.image : `https://speciverse.local${record.image}`,
+          record.image.startsWith("http") || record.image.startsWith("data:")
+            ? record.image
+            : `https://speciverse.local${record.image}`,
           1200,
           900,
           extension.replace(".", ""),
           record.createdBy,
         ],
       );
-    } catch {
-      // Postgres insert optional; species.json is maintained as durable source
+    } catch (error) {
+      await deleteFromCloudinary(cloudinaryPublicId).catch(() => undefined);
+      throw error;
     }
 
-    // 2. Persist to species.json
-    const database = await readDatabase();
-    database.species.push(record);
-    await writeDatabase(database);
+    revalidatePublicGuide();
     return record;
   });
 }
 
 export async function deleteSpecies(id: string) {
+  clearPublicSpeciesCache();
   return withLock(async () => {
-    // 1. Try deleting from PostgreSQL
-    try {
-      await pool.query(`DELETE FROM species WHERE id = $1`, [id]);
-    } catch {
-      // ignore postgres error
-    }
+    let cloudinaryId: string | null = null;
+    let localImage: string | null = null;
 
-    // 2. Delete from species.json
-    const database = await readDatabase();
-    const record = database.species.find((item) => item.id === id);
-    if (!record) {
-      // If not in json, check if it was only in postgres
-      return;
-    }
+    await ensureDatabaseSchema();
+    const existing = await pool.query<{ cloudinary_public_id: string | null; cloudinary_secure_url: string | null }>(
+      "SELECT cloudinary_public_id, cloudinary_secure_url FROM species WHERE id = $1",
+      [id],
+    );
+    if (!existing.rows[0]) throw new StoreError("Species not found.", 404);
+    cloudinaryId = existing.rows[0].cloudinary_public_id;
+    localImage = existing.rows[0].cloudinary_secure_url;
+    await pool.query(`DELETE FROM species WHERE id = $1`, [id]);
 
-    database.species = database.species.filter((item) => item.id !== id);
-    await writeDatabase(database);
-
-    // Clean up from Cloudinary if stored in the cloud
-    if (record.cloudinaryPublicId) {
-      await deleteFromCloudinary(record.cloudinaryPublicId).catch(() => undefined);
-    } else if (record.image?.startsWith("/uploads/species/")) {
-      // Clean up local fallback file
-      const filename = path.basename(record.image);
-      await unlink(path.join(uploadDirectory, filename)).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== "ENOENT") throw error;
-      });
+    // 3. Clean up from Cloudinary if stored in the cloud
+    if (cloudinaryId && !cloudinaryId.startsWith("local_")) {
+      await deleteFromCloudinary(cloudinaryId).catch(() => undefined);
+    } else if (localImage?.startsWith("/uploads/species/") && !process.env.VERCEL) {
+      // Clean up local fallback file only in non-serverless environments
+      try {
+        const filename = path.basename(localImage);
+        await unlink(path.join(uploadDirectory, filename)).catch(() => undefined);
+      } catch {
+        // Read-only filesystem or missing file is safe to ignore
+      }
     }
+    revalidatePublicGuide();
   });
 }
 
@@ -285,9 +238,31 @@ export function toPublicGuideSpecies(record: UploadedSpecies): Species {
   };
 }
 
+let publicSpeciesCache: { at: number; list: Species[] } | null = null;
+
+function clearPublicSpeciesCache() {
+  publicSpeciesCache = null;
+}
+
+function revalidatePublicGuide() {
+  revalidatePath("/");
+  revalidatePath("/species");
+  for (const category of guideCategories) {
+    if (category === "All species") continue;
+    revalidatePath(`/category/${categorySlug(category)}`);
+  }
+}
+
 export async function getPublicSpecies(): Promise<Species[]> {
+  if (publicSpeciesCache && Date.now() - publicSpeciesCache.at < 15_000) {
+    return publicSpeciesCache.list;
+  }
   const dbSpecies = await listSpecies();
-  return dbSpecies.map(toPublicGuideSpecies);
+  const list = dbSpecies
+    .filter((record) => record.createdBy !== "seed-btled")
+    .map(toPublicGuideSpecies);
+  publicSpeciesCache = { at: Date.now(), list };
+  return list;
 }
 
 export function isSpeciesCategory(value: string): value is UploadedSpecies["category"] {

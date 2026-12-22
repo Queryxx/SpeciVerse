@@ -11,10 +11,10 @@ type DashboardHomeProps = {
 
 export function DashboardHome({ user, userCount, species }: DashboardHomeProps) {
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-8">
+    <section className="mx-auto flex max-w-5xl flex-col gap-6 sm:gap-8">
       <header>
         <p className="text-xs tracking-[0.16em] text-moss">STAFF DESK</p>
-        <h1 className="mt-2 font-serif text-4xl">Hello, {user.name}</h1>
+        <h1 className="mt-2 font-serif text-2xl sm:text-3xl md:text-4xl">Hello, {user.name}</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
           {user.role === "admin"
             ? "You are signed in as an administrator. You can add staff and upload species."

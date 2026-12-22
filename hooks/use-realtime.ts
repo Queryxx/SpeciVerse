@@ -6,6 +6,7 @@ export type RealtimeEvent =
   | { type: "connected"; timestamp: number }
   | { type: "users_changed"; action: "create" | "update" | "delete"; timestamp: number }
   | { type: "species_changed"; action: "create" | "delete"; timestamp: number }
+  | { type: "contributors_changed"; action: "create" | "update" | "delete"; timestamp: number }
   | { type: "ping"; timestamp: number };
 
 type UseRealtimeOptions = {
@@ -13,9 +14,82 @@ type UseRealtimeOptions = {
   onEvent?: (event: RealtimeEvent) => void;
 };
 
+type StatusListener = (connected: boolean) => void;
+
+const listeners = new Set<(event: RealtimeEvent) => void>();
+const statusListeners = new Set<StatusListener>();
+
+let socket: WebSocket | null = null;
+let openCount = 0;
+let retries = 0;
+let retryTimer = 0;
+
+function notifyStatus(connected: boolean) {
+  for (const listener of statusListeners) listener(connected);
+}
+
+function socketUrl() {
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  return `${protocol}//${window.location.host}/api/realtime`;
+}
+
+function connectSocket() {
+  if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
+
+  const next = new WebSocket(socketUrl());
+  socket = next;
+
+  next.onopen = () => {
+    retries = 0;
+    notifyStatus(true);
+  };
+
+  next.onmessage = (message) => {
+    if (typeof message.data !== "string") return;
+    try {
+      const data = JSON.parse(message.data) as RealtimeEvent;
+      for (const listener of listeners) listener(data);
+    } catch {
+      // ignore malformed frames
+    }
+  };
+
+  next.onclose = () => {
+    if (socket === next) socket = null;
+    notifyStatus(false);
+    if (openCount > 0) scheduleReconnect();
+  };
+
+  next.onerror = () => {
+    next.close();
+  };
+}
+
+function scheduleReconnect() {
+  window.clearTimeout(retryTimer);
+  const delay = Math.min(1000 * 2 ** retries, 10000);
+  retries += 1;
+  retryTimer = window.setTimeout(connectSocket, delay);
+}
+
+function retainSocket() {
+  openCount += 1;
+  connectSocket();
+  return () => {
+    openCount = Math.max(0, openCount - 1);
+    if (openCount === 0) {
+      window.clearTimeout(retryTimer);
+      socket?.close();
+      socket = null;
+      notifyStatus(false);
+    }
+  };
+}
+
 /**
- * Realtime hook that connects to the SpeciVerse realtime event stream.
- * Automatically receives server broadcasts (e.g. users_changed, species_changed).
+ * Opens one shared WebSocket for the tab and receives broadcasts as they happen.
  */
 export function useRealtime(
   onEventOrOptions?: ((event: RealtimeEvent) => void) | UseRealtimeOptions,
@@ -29,55 +103,30 @@ export function useRealtime(
 
   const { enabled = true, onEvent } = options;
 
-  // Use a ref for onEvent to avoid reconnecting whenever handler changes
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
 
   useEffect(() => {
-    if (!enabled || typeof window === "undefined") return;
-
-    let eventSource: EventSource | null = null;
-    let isMounted = true;
-
-    function connect() {
-      try {
-        eventSource = new EventSource("/api/realtime");
-
-        eventSource.onopen = () => {
-          if (isMounted) setIsConnected(true);
-        };
-
-        eventSource.onmessage = (message) => {
-          if (!isMounted) return;
-          try {
-            const data: RealtimeEvent = JSON.parse(message.data);
-            if (data.type === "connected") {
-              setIsConnected(true);
-            }
-            if (onEventRef.current) {
-              onEventRef.current(data);
-            }
-          } catch {
-            // non-JSON heartbeat
-          }
-        };
-
-        eventSource.onerror = () => {
-          if (isMounted) setIsConnected(false);
-          // Browser EventSource automatically attempts reconnection
-        };
-      } catch {
-        if (isMounted) setIsConnected(false);
-      }
+    if (!enabled) {
+      setIsConnected(false);
+      return;
     }
 
-    connect();
+    const onMessage = (event: RealtimeEvent) => {
+      if (event.type === "connected") setIsConnected(true);
+      onEventRef.current?.(event);
+    };
+    const onStatus = (connected: boolean) => setIsConnected(connected);
+
+    listeners.add(onMessage);
+    statusListeners.add(onStatus);
+    const release = retainSocket();
+    if (socket?.readyState === WebSocket.OPEN) setIsConnected(true);
 
     return () => {
-      isMounted = false;
-      if (eventSource) {
-        eventSource.close();
-      }
+      listeners.delete(onMessage);
+      statusListeners.delete(onStatus);
+      release();
     };
   }, [enabled]);
 

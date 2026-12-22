@@ -113,10 +113,10 @@ export function ActivityLog() {
   }
 
   return (
-    <section className="mx-auto flex max-w-5xl flex-col gap-6">
+    <section className="mx-auto flex max-w-5xl flex-col gap-4 sm:gap-6">
       <header>
         <p className="text-xs tracking-[0.16em] text-moss">AUDIT TRAIL</p>
-        <h1 className="mt-2 font-serif text-4xl">Activity Logs</h1>
+        <h1 className="mt-2 font-serif text-2xl sm:text-3xl md:text-4xl">Activity Logs</h1>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">
           Monitor who contributed or removed species, created staff, changed roles, and performed administrative actions.
           Updates in real time.

@@ -1,36 +1,55 @@
 "use client";
 
-import BubbleMenu from "@/components/ui/BubbleMenu";
+import { Menu } from "lucide-react";
+import Link from "next/link";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { categorySlug, speciesCategories } from "@/data/species";
-
-const HOVER = [
-  { bgColor: "#245c45", textColor: "#ffffff" },
-  { bgColor: "#3b82f6", textColor: "#ffffff" },
-  { bgColor: "#f59e0b", textColor: "#ffffff" },
-  { bgColor: "#0f766e", textColor: "#ffffff" },
-];
-
-const ROTATION = [-8, 8, 8, -8];
-
-const items = speciesCategories.map((category, index) => ({
-  label: category.toLowerCase(),
-  href: category === "All species" ? "/" : `/category/${categorySlug(category)}`,
-  ariaLabel: category,
-  rotation: ROTATION[index] ?? 0,
-  hoverStyles: HOVER[index] ?? HOVER[0],
-}));
 
 export function CategoryMenu() {
   return (
-    <BubbleMenu
-      items={items}
-      placement="inline"
-      menuAriaLabel="Toggle categories"
-      menuBg="#ffffff"
-      menuContentColor="#1c3a2e"
-      animationEase="back.out(1.5)"
-      animationDuration={0.5}
-      staggerDelay={0.12}
-    />
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label="Browse categories" className="category-trigger">
+        <Menu size={21} aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+        className="w-56 rounded-2xl p-2"
+      >
+        <DropdownMenuItem asChild>
+          <Link href="/book" prefetch={false} className="min-h-11 cursor-pointer">
+            Field book
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/#models" prefetch={false} className="min-h-11 cursor-pointer">
+            3D specimens
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-medium tracking-widest text-moss uppercase">
+          Categories
+        </DropdownMenuLabel>
+        {speciesCategories.map((category) => (
+          <DropdownMenuItem key={category} asChild>
+            <Link
+              className="min-h-11 cursor-pointer"
+              prefetch={false}
+              href={category === "All species" ? "/species" : "/category/" + categorySlug(category)}
+            >
+              {category}
+            </Link>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

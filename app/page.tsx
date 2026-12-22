@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { FieldGuide } from "@/components/guide/field-guide";
 import { getPublicSpecies } from "@/lib/server/species-records";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export const metadata: Metadata = {
   title: "SpeciVerse — The Living Species Guide",
@@ -17,13 +17,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-export default async function HomePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ species?: string }>;
-}) {
-  const { species: speciesId } = await searchParams;
+export default async function HomePage() {
   const speciesList = await getPublicSpecies();
-
-  return <FieldGuide speciesList={speciesList} initialSpeciesId={speciesId} />;
+  return <FieldGuide speciesList={speciesList} />;
 }

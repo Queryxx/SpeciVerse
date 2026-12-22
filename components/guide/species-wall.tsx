@@ -6,6 +6,7 @@ import { BookOpen, Globe, HeartPulse, Info, MapPin, Sparkles, Utensils } from "l
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import Masonry, { type MasonryItem } from "@/components/ui/Masonry";
+import { speciesImage } from "@/lib/species-image";
 import type { Species } from "@/data/species";
 
 const FRAMES = [
@@ -23,7 +24,7 @@ export function SpeciesWall({ speciesList }: { speciesList: Species[] }) {
     const frame = FRAMES[index % FRAMES.length] ?? FRAMES[0];
     return {
       id: item.id,
-      img: item.image,
+      img: speciesImage(item.image, 640),
       width: frame.width,
       height: frame.height,
       title: item.name,
@@ -36,7 +37,10 @@ export function SpeciesWall({ speciesList }: { speciesList: Species[] }) {
     <section className="species-wall" aria-labelledby="species-wall-title">
       <span className="chapter-label">THE FIELD GUIDE INDEX</span>
       <h1 id="species-wall-title">All species</h1>
-      <p>Every record in the guide, laid out to wander through. Click any species to view its field file.</p>
+      <p>
+        Every record in the guide, laid out to wander through. Click any species to view its field
+        file.
+      </p>
       {items.length === 0 ? (
         <p className="empty-result">No species have been recorded yet.</p>
       ) : (
@@ -50,10 +54,10 @@ export function SpeciesWall({ speciesList }: { speciesList: Species[] }) {
           captions="hover"
           draggable
           columns="auto"
-          stagger={0.05}
-          duration={0.6}
+          stagger={0.028}
+          duration={0.42}
           bounce={0.15}
-          blurToFocus
+          blurToFocus={false}
           focusOnHover={false}
           parallax={0}
           revealOnScroll
@@ -72,7 +76,7 @@ export function SpeciesWall({ speciesList }: { speciesList: Species[] }) {
               {/* Header Image with Gradient Overlay */}
               <div className="relative aspect-video w-full overflow-hidden bg-muted">
                 <img
-                  src={selected.image}
+                  src={speciesImage(selected.image, 1080)}
                   alt={selected.imageAlt || selected.name}
                   className="h-full w-full object-cover"
                 />
@@ -85,7 +89,9 @@ export function SpeciesWall({ speciesList }: { speciesList: Species[] }) {
                     <span
                       className="rounded-full px-2.5 py-0.5 text-xs font-semibold backdrop-blur-md"
                       style={{
-                        backgroundColor: selected.statusTone ? `${selected.statusTone}33` : "rgba(255,255,255,0.2)",
+                        backgroundColor: selected.statusTone
+                          ? `${selected.statusTone}33`
+                          : "rgba(255,255,255,0.2)",
                         color: selected.statusTone || "#fff",
                         border: `1px solid ${selected.statusTone || "rgba(255,255,255,0.3)"}`,
                       }}

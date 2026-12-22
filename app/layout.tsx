@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans, Libre_Baskerville } from "next/font/google";
 
-import { SplashScreen } from "@/components/brand/splash-screen";
 import "./globals.css";
 
 const ibmPlexSans = IBM_Plex_Sans({
@@ -31,7 +30,8 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "SpeciVerse — The Living Species Guide",
-    description: "Turn the pages of a living field guide to discover the remarkable lives of wild species.",
+    description:
+      "Turn the pages of a living field guide to discover the remarkable lives of wild species.",
     type: "website",
   },
   twitter: {
@@ -41,11 +41,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${ibmPlexSans.variable} ${libreBaskerville.variable}`}>
-      <body>
-        <SplashScreen />
-        {children}
-      </body>
+    <html
+      lang="en"
+      data-scroll-behavior="smooth"
+      className={`${ibmPlexSans.variable} ${libreBaskerville.variable}`}
+    >
+      <body>{children}</body>
     </html>
   );
 }

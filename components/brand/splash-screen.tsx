@@ -4,18 +4,25 @@ import { useEffect, useState } from "react";
 
 import { SpeciverseMark } from "@/components/brand/speciverse-mark";
 
+const splashKey = "speciverse-splash";
+
 export function SplashScreen() {
   const [phase, setPhase] = useState<"play" | "leave" | "done">("play");
 
   useEffect(() => {
+    if (window.localStorage.getItem(splashKey) === "1") {
+      setPhase("done");
+      return;
+    }
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const hold = reduce ? 500 : 2500;
-    const fade = reduce ? 200 : 700;
+    const hold = reduce ? 280 : 1500;
+    const fade = reduce ? 160 : 420;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const leaveTimer = window.setTimeout(() => setPhase("leave"), hold);
     const doneTimer = window.setTimeout(() => {
       document.body.style.overflow = previous;
+      window.localStorage.setItem(splashKey, "1");
       setPhase("done");
     }, hold + fade);
     return () => {
